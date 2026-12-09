@@ -399,6 +399,10 @@
     <button type="button" data-tpl="fringe"><svg><use href="#i-tpl-fringe"/></svg><span>瀏海三角</span></button>
   </div>
   <button type="button" class="sw-row" id="fl-tpl-all" aria-pressed="false"><span>五個視圖一起畫</span><i class="switch"></i></button>
+  <p class="pop-k">外框：選前面的終點和後面的始點，畫在左右側面和背面（畫好後可以用「選取」拖兩端）</p>
+  <div class="lrow"><span class="lk">終點</span><div class="stepper"><button type="button" id="fl-ol-front-dec" aria-label="終點往上">−</button><span class="lv" id="fl-ol-front-v">下巴下3cm</span><button type="button" id="fl-ol-front-inc" aria-label="終點往下">＋</button></div></div>
+  <div class="lrow"><span class="lk">始點</span><div class="stepper"><button type="button" id="fl-ol-back-dec" aria-label="始點往上">−</button><span class="lv" id="fl-ol-back-v">頸背髮際</span><button type="button" id="fl-ol-back-inc" aria-label="始點往下">＋</button></div></div>
+  <div class="seg"><button type="button" id="fl-ol-draw"><span id="fl-ol-draw-t">畫外框</span></button></div>
   <p class="pop-k">整側鏡像（另一邊原本的筆會換掉）</p>
   <div class="seg"><button type="button" id="fl-ms-a"></button><button type="button" id="fl-ms-b"></button></div>
   <p class="pop-k">底圖</p>
@@ -604,6 +608,7 @@
       <li><b>頭模 4 的肩膀</b>　MakeHuman／MPFB 基礎網格，CC0。</li>
       <li><b>three.js</b>　MIT 授權（<a href="./vendor/three/LICENSE" target="_blank" rel="noopener">授權全文</a>）。</li>
       <li><b>three-mesh-bvh</b>　MIT 授權（<a href="./vendor/three-mesh-bvh/LICENSE" target="_blank" rel="noopener">授權全文</a>）。</li>
+      <li><b>外框導引</b>　改寫自 <a href="https://github.com/ZIN624/headmap" target="_blank" rel="noopener">ZIN624/headmap</a>，AGPL-3.0 授權。</li>
     </ul>
   </div>
 </dialog>

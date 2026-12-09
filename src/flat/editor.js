@@ -17,6 +17,8 @@ import * as L from '../library.js';
 import * as TPL from '../templates.js';
 import * as SEC from '../section.js';
 import { fitWarp } from '../transfer.js';
+import * as OL from './outline.js';
+import { findLandmark } from '../landmarks.js';
 
 const UI_KEY = 'head3d.flat';
 const SEL = '#CD7158';
@@ -859,6 +861,34 @@ export function createFlat(app) {
     commit(); app.changed(); toast(TPL.TEMPLATE_LABELS[key] + '畫好了（' + n + ' 條；要調整用「選取」）', 2600);
   }
 
+  // 外框導引：前面的終點（從下巴量）、後面的始點（從頸背髮際量）用 cm 選，畫在左右側面與背面（改寫自 ZIN624/headmap）
+  const olPick = { ...OL.DEFAULT_OUTLINE };
+  let olAnchors = null, olHead = null;
+  function outlineAnchors() {
+    if (olHead !== head) { olAnchors = OL.profileAnchors(head.meshes, findLandmark(head.landmarks, 'N.P').point.y); olHead = head; }
+    return olAnchors;
+  }
+  function syncOutline() {
+    $('#fl-ol-front-v').textContent = OL.frontLabel(olPick.front);
+    $('#fl-ol-back-v').textContent = OL.backLabel(olPick.back);
+    let kind = '';
+    try { kind = OL.outlineGeometry(outlineAnchors(), olPick).kind; } catch { /* 量不到的頭模：按下去時再說 */ }
+    $('#fl-ol-draw-t').textContent = kind ? '畫外框（' + kind + '）' : '畫外框';
+  }
+  function stepOutline(key, d) {
+    olPick[key] = OL.clampCm(olPick[key] + d, key === 'front' ? OL.FRONT_RANGE : OL.BACK_RANGE);
+    syncOutline();
+  }
+  function addOutline() {
+    let geo;
+    try { geo = OL.outlineGeometry(outlineAnchors(), olPick); } catch (e) { toast('外框畫不出來：' + e.message); return; }
+    pushHistory();
+    const specs = OL.outlineSpecs(geo, [S.newId(), S.newId(), S.newId()]);
+    for (const sp of specs) shapes.push(S.newShape(sp));
+    commit(); app.changed();
+    toast('外框（' + geo.label + '）畫在左右側面和背面了（要調整用「選取」拖兩端）', 2600);
+  }
+
   // ---------------------------------------------------------------- 文字、標字
   let textTarget = null; // { id }（改字）或 { at }（新的）
   function askText(id, at) {
@@ -932,6 +962,7 @@ export function createFlat(app) {
     $('#fl-vnote').value = (drawing.viewNotes || {})[view] || '';
     $('#fl-back-clear').hidden = !backs[view];
     $('#fl-vp-title').textContent = viewById(view).label;
+    syncOutline();
   }
 
   // ---------------------------------------------------------------- 預覽：動畫
@@ -1289,6 +1320,11 @@ export function createFlat(app) {
   $('#fl-struct').addEventListener('click', () => setSetting('structure', !settings().structure));
   // 這個視圖的 ⋯
   document.querySelectorAll('#fl-view-pop [data-tpl]').forEach(b => b.addEventListener('click', () => { closePops(); addTemplate(b.dataset.tpl, $('#fl-tpl-all').getAttribute('aria-pressed') === 'true'); }));
+  $('#fl-ol-front-dec').addEventListener('click', () => stepOutline('front', -1));
+  $('#fl-ol-front-inc').addEventListener('click', () => stepOutline('front', 1));
+  $('#fl-ol-back-dec').addEventListener('click', () => stepOutline('back', -1));
+  $('#fl-ol-back-inc').addEventListener('click', () => stepOutline('back', 1));
+  $('#fl-ol-draw').addEventListener('click', () => { closePops(); addOutline(); });
   $('#fl-tpl-all').addEventListener('click', e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); });
   $('#fl-ms-a').addEventListener('click', () => { closePops(); mirrorSide(view === 'left' || view === 'right' ? 'to-other' : 'l2r'); });
   $('#fl-ms-b').addEventListener('click', () => { closePops(); mirrorSide(view === 'left' || view === 'right' ? 'from-other' : 'r2l'); });

@@ -29,6 +29,7 @@
   - 鏡像：對稱的視圖畫一邊另一邊自動畫，左側畫的自動畫到右側；改一邊，另一邊跟著改。也可以整側鏡像。
   - 完善線條：線端很近的接起來，靠近頭的外框或別的線的延長到剛好碰到。
   - 分區樣板（正中線、耳到耳、四區、U型區、瀏海三角）照頭模的點位畫，投影到看得到的視圖。
+  - 外框導引：選前面的終點（下巴上 6 cm～下巴下 12 cm，預設下巴下 3 cm）和後面的始點（頸背髮際上下各 8 cm，預設在髮際），每按一下 1 cm；按「畫外框」在左右側面各畫一條互為鏡像的線、背面在脖子畫一條橫線，並標出前長後短、水平或前短後長。位置從頭模量（下巴尖、脖子輪廓、N.P）；畫好後可以用「選取」拖兩端。
   - 選取後可以移動、改端點與彎度、複製、反向、翻轉、旋轉、改圖層上下、同類一起換樣式、移到下一步、標字。
   - 放大鏡（手指按著時）、格線或點陣背景、淡淡的立體明暗、結構線與十五點（一起開關）、點位名稱；每個視圖可以換成自己的照片當底圖、寫筆記。
 - **步驟**：一張頭圖可以有好幾個步驟，前面的步驟會用淡色疊在後面。
@@ -105,7 +106,8 @@ src/geometry.js           共用的數學
 src/glb.js                讀頭模檔
 src/head-style.js         頭模的材質與燈光
 src/flat/                 2D 五視圖：views（視圖與投影）、shapes（筆的格式與幾何）、template（從頭模畫線稿）、
-                          render（SVG 與 canvas 畫法）、snap（吸附、完善線條、填滿）、anim（動畫）、media（照片、PDF、ZIP）、editor（編輯器）
+                          render（SVG 與 canvas 畫法）、snap（吸附、完善線條、填滿）、anim（動畫）、media（照片、PDF、ZIP）、
+                          outline（外框導引）、editor（編輯器）
 assets/heads/             四顆頭模、點位資料、換頭模的對照點、授權全文
 vendor/                   three.js、three-mesh-bvh（原樣放進來，不用安裝）
 server.mjs                本機預覽用的靜態伺服器
@@ -141,3 +143,4 @@ iPhone、iPad 的 Safari：沒有「加入主畫面」的網站，連續 7 天�
 - 頭模 4：[ICT-FaceKit](https://github.com/USC-ICT/ICT-FaceKit)（USC Institute for Creative Technologies，MIT），授權全文在 `assets/heads/licenses/`；肩膀用 MakeHuman／MPFB 基礎網格（CC0）。
 - 四顆都做過裁切成胸像、縮放對齊、補面、標出耳殼。
 - [three.js](https://threejs.org/)（MIT）、[three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh)（MIT），授權全文在 `vendor/` 各自的資料夾裡。
+- 外框導引（`src/flat/outline.js` 與它的測試）改寫自 [ZIN624/headmap](https://github.com/ZIN624/headmap)（commit `840e79d`，AGPL-3.0，是本專案的分叉），畫面文字改成中文。

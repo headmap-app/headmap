@@ -31,6 +31,7 @@ Build a diagram step by step, then preview it as an animation and save it as ima
   - Mirroring: on symmetric views, drawing one side draws the other; strokes on the left view are drawn on the right view; editing one side updates the other. A whole side can also be mirrored at once.
   - Tidy lines: joins line ends that are close together and extends ends to meet the head outline or another line.
   - Sectioning templates (centre parting, ear to ear, four sections, U-section, fringe triangle) are placed from the head model's reference points and projected onto the visible views.
+  - Outline guide: choose the front end point (6 cm above to 12 cm below the chin; 3 cm below by default) and the back start point (up to 8 cm above or below the nape hairline; at the hairline by default), 1 cm per tap. 「畫外框」 (draw outline) draws a mirrored pair of lines on the two side views and a line across the neck on the back view, and marks the result as 前長後短 (longer in front), 水平 (level) or 前短後長 (shorter in front). The positions are measured from the head model (chin tip, neck outline, N.P); the ends can be dragged afterwards with the select tool.
   - A selection can be moved, reshaped, duplicated, reversed, flipped, rotated, reordered, restyled together with strokes of the same kind, moved to the next step and labelled.
   - Magnifier (while a finger is down), grid or dot background, light shading, structure lines with the 15 points (toggled together), point names; each view can use your own photo as its background and carry notes.
 - **Steps:** a drawing can have several steps; earlier steps are shown faded beneath later ones.
@@ -108,7 +109,7 @@ src/glb.js                Head model file reader
 src/head-style.js         Head model material and lighting
 src/flat/                 2D five views: views (views and projection), shapes (stroke format and geometry),
                           template (line art from the head model), render (SVG and canvas), snap (snapping,
-                          tidy lines, fill), anim (animation), media (photos, PDF, ZIP), editor
+                          tidy lines, fill), anim (animation), media (photos, PDF, ZIP), outline (outline guide), editor
 assets/heads/             Four head models, landmark data, head-switch reference points, licence texts
 vendor/                   three.js, three-mesh-bvh (vendored; nothing to install)
 server.mjs                Static server for local preview
@@ -146,3 +147,4 @@ The head models, three.js and three-mesh-bvh are not covered by this licence; ea
 - Head 4: [ICT-FaceKit](https://github.com/USC-ICT/ICT-FaceKit) (USC Institute for Creative Technologies, MIT); the licence text is in `assets/heads/licenses/`. The shoulders use the MakeHuman / MPFB base mesh (CC0).
 - All four were cropped to a bust, scaled and aligned, had holes filled and had the ears marked.
 - [three.js](https://threejs.org/) (MIT) and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT); the licence texts are in their folders under `vendor/`.
+- The outline guide (`src/flat/outline.js` and its tests) is adapted from [ZIN624/headmap](https://github.com/ZIN624/headmap) (commit `840e79d`, AGPL-3.0, a fork of this project); the on-screen text was changed to Chinese.

@@ -129,7 +129,7 @@ Notes:
 
 1. Open the address and wait for 「載入頭模…」 (loading the head model) to disappear.
 2. Tap **＋** in the top right → **3D 頭模** (3D head): the head appears, and dragging inside the hair area draws a line.
-3. Go back to the home screen and add a **2D 五視圖** (2D five views) drawing: the line art of the five views appears.
+3. Go back to the home screen and add a **2D 五視圖** (2D five views) drawing: the line art of the five views appears. Open the right view and tap **⋯ → 畫外框** (draw outline) in the top right: a red outline appears on both side views and the back view.
 4. Reload the page: both drawings are still there.
 5. Home screen **⋯ → 關於與授權** (About and licences): the source code link is correct (see the next section).
 
