@@ -12,8 +12,7 @@
 //   mirrorPairId  鏡像配對的另一筆
 //   origin   換過頭模的筆：原本畫在哪顆頭、原本的位置、搬過來之後的位置指紋（transfer.js）。位置再動過就不留
 // 存檔只留必要的欄位（saveLayers），讀回來時逐筆檢查（parseLayers）。
-import { DEFAULT_LIFT, normalizeLift } from './lift.js';
-import { normalizeSection } from './section.js';
+import { DEFAULT_LIFT, normalizeLift, normalizeSection } from './parameters.js';
 
 export const SHAPES = ['line', 'curve', 'freehand', 'point', 'region', 'panel', 'strand', 'fan'];
 export const SHAPE_LABELS = { line: '直線', curve: '曲線', freehand: '手畫線', point: '點', region: '面', panel: '髮片', strand: '提拉線', fan: '角度扇形' };

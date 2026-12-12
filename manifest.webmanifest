@@ -1,13 +1,13 @@
 {
-  "name": "頭圖 3D",
-  "short_name": "頭圖3D",
-  "description": "在 3D 頭模上畫點、線、面與髮片，自動存在這個瀏覽器裡。",
+  "name": "Headmap 剪髮圖解",
+  "short_name": "Headmap",
+  "description": "用 3D 頭模或 2D 五視圖畫剪髮圖解，自動存在這個瀏覽器裡。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#FFFFFF",
-  "theme_color": "#B5C4CA",
+  "theme_color": "#F7F8FC",
   "lang": "zh-Hant",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

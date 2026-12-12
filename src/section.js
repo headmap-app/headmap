@@ -13,25 +13,13 @@
 import { Vector3 } from '../vendor/three/build/three.module.js';
 import { toV, polylineLength, pointAtFraction } from './geometry.js';
 
-const SECTION_KINDS = ['H', 'V', 'F', 'B', 'R'];
-export const SECTION_LABELS = { H: '水平', V: '垂直', F: '前斜', B: '後斜', R: '放射' };
-export const DIAG_DEFAULT = 45, DIAG_MIN = 15, DIAG_MAX = 75, DIAG_STEP = 5;
+import { isDiag, canRepeat, DIAG_DEFAULT } from './parameters.js';
+export { SECTION_LABELS, DIAG_DEFAULT, DIAG_MIN, DIAG_MAX, DIAG_STEP, isDiag, canRepeat, normalizeSection } from './parameters.js';
+
 export const REPEAT = { countMin: 1, countMax: 10, countDefault: 3, gapMin: 0.5, gapMax: 5, gapStep: 0.5, gapDefault: 1.5 };
 const PANEL_SPACING = 0.015; // 分線拉成髮片時，根線每 1.5 cm 留一個點（髮片的根線才會照著切面走）
 const UP = new Vector3(0, 1, 0);
 const MIN_LINE = 0.004; // 短於 4 mm 不算一條線
-
-export const isDiag = kind => kind === 'F' || kind === 'B';
-export const canRepeat = section => !!section && SECTION_KINDS.includes(section.kind) && section.kind !== 'R';
-
-export function normalizeSection(s) {
-  if (!s || typeof s !== 'object' || !SECTION_KINDS.includes(s.kind)) return null;
-  const out = { kind: s.kind };
-  if (isDiag(s.kind)) { const d = Number(s.deg); out.deg = Number.isFinite(d) ? Math.min(DIAG_MAX, Math.max(DIAG_MIN, Math.round(d))) : DIAG_DEFAULT; }
-  if (s.kind === 'R') out.pivot = s.pivot === 1 ? 1 : 0;
-  if (s.kind === 'V' && s.az !== null && s.az !== undefined && Number.isFinite(Number(s.az))) out.az = ((Math.round(Number(s.az) * 10) / 10) % 180 + 180) % 180;
-  return out;
-}
 
 // 垂直線的切面朝哪邊。和地面垂直的平面有無限多片，選「從現在這個角度看過去是一條直線」的那一片：
 // 切面包含「正上方」和「鏡頭看過去的方向」，所以畫出來的線在這個角度看是筆直的上下線（後視＝前後向的切面、側視＝左右向的切面）。

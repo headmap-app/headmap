@@ -146,12 +146,17 @@ export function expiredDrawings(lib, now = new Date()) {
 const cleanName = s => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 30) : '');
 
 // 首頁清單：哪一格（all／star／trash／資料夾 id）、排序（updated／created／title）、搜尋字
-export function listDrawings(lib, { box = 'all', sort = 'updated', query = '' } = {}) {
-  const q = query.trim().toLowerCase();
+const searchable = text => text.normalize('NFKC').toLowerCase();
+export function listDrawings(lib, { box = 'all', sort = 'updated', query = '', kind = 'all' } = {}) {
+  const words = searchable(query).split(/\s+/).filter(Boolean);
   let list = lib.drawings.filter(d => (box === 'trash' ? !!d.trashedAt : !d.trashedAt));
+  if (KINDS.includes(kind)) list = list.filter(d => d.kind === kind);
   if (box === 'star') list = list.filter(d => d.star);
   else if (box !== 'all' && box !== 'trash') list = list.filter(d => d.folder === box);
-  if (q) list = list.filter(d => d.title.toLowerCase().includes(q) || (d.note || '').toLowerCase().includes(q));
+  if (words.length) list = list.filter(d => {
+    const text = searchable([d.title, d.note, ...Object.values(d.viewNotes || {}), ...d.steps.map(s => s.title)].join(' '));
+    return words.every(w => text.includes(w));
+  });
   const key = sort === 'created' ? d => d.createdAt : d => d.updatedAt || d.createdAt;
   if (sort === 'title') list.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hant'));
   else list.sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
@@ -269,14 +274,27 @@ export function importInto(lib, text) {
       folderMap.set(f.id, have.id);
     }
   }
+  // 同一份備份可多次匯入。照片和底圖撞名時共用一份新檔，保留舊圖的媒體。
+  const occupied = new Set(lib.drawings.flatMap(mediaIds));
+  const remap = new Map(), media = {};
+  for (const id of new Set(added.flatMap(mediaIds))) {
+    const url = raw.media?.[id];
+    if (typeof url !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(url)) continue;
+    const target = occupied.has(id) || id === '__proto__' ? 'img-' + newId() : id;
+    remap.set(id, target);
+    media[target] = url;
+  }
   const have = new Set(lib.drawings.map(d => d.id));
   for (const d of added) {
+    if (d.photos) d.photos = d.photos.filter(id => remap.has(id)).map(id => remap.get(id));
+    if (d.backs) for (const [v, id] of Object.entries(d.backs)) {
+      if (remap.has(id)) d.backs[v] = remap.get(id);
+      else delete d.backs[v];
+    }
     if (have.has(d.id)) { d.id = newId(); d.title = (d.title + '（匯入）').slice(0, 40); }
     if (d.folder) { if (folderMap.has(d.folder)) d.folder = folderMap.get(d.folder); else delete d.folder; }
     delete d.trashedAt;
     have.add(d.id); lib.drawings.push(d);
   }
-  const media = {};
-  if (raw.media && typeof raw.media === 'object') for (const [id, url] of Object.entries(raw.media)) if (idOk(id) && typeof url === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(url)) media[id] = url;
   return { added, media };
 }

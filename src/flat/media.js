@@ -19,6 +19,7 @@ async function tx(mode, fn) {
     const t = d.transaction(STORE, mode), st = t.objectStore(STORE), r = fn(st);
     t.oncomplete = () => res(r && 'result' in r ? r.result : undefined);
     t.onerror = () => rej(t.error || new Error('IndexedDB 存取失敗'));
+    t.onabort = () => rej(t.error || new Error('圖片未儲存'));
   });
 }
 export const media = {
@@ -34,6 +35,13 @@ export const media = {
   },
   async dataUrl(id) { const b = await media.get(id); return b ? blobToDataUrl(b) : null; },
   async putDataUrl(id, url) { await media.put(id, dataUrlToBlob(url)); },
+  // 全部解碼成功後才建立交易，任一寫入失敗就整批取消。
+  async addFiles(files) {
+    const rows = Object.entries(files).map(([id, url]) => [id, dataUrlToBlob(url)]);
+    if (rows.length) await tx('readwrite', st => {
+      for (const [id, blob] of rows) st.add(blob, id);
+    });
+  },
 };
 // data:…;base64,… → Blob（自己解碼，不用 fetch：網站的安全設定不讓 fetch 讀 data: 網址）
 export function dataUrlToBlob(url) {

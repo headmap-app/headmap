@@ -64,13 +64,12 @@ const TAP_PX = 6, HANDLE_PX = 16, ADD_PX = 12, HIT_PX = 12, SNAP_IN_PX = 7, SNAP
 const SEL_COLOR = '#CD7158'; // 選取中的那一筆畫成這個顏色
 const BLOCK_OPACITY = 0.86, BLOCK_EDGE_WIDTH = 1.3; // 色塊髮片：色塊的不透明度、邊線的寬度
 
-const $ = s => document.querySelector(s);
-const stage = $('#stage'), canvas = $('#c'), toastEl = $('#toast'), handlesEl = $('#handles'), colorInput = $('#color-input');
-let toastTimer = 0, colorLive = false; // colorLive：選色器拖動中（只推一次歷史）
+import { $, esc, lib, headList, saveLib, toast, kindLabel, exportDrawingFile, fileSafe, stamp,
+  downloadBlob, loadingBox, showLoading } from './session.js';
+const stage = $('#stage'), canvas = $('#c'), handlesEl = $('#handles'), colorInput = $('#color-input');
+let colorLive = false; // colorLive：選色器拖動中（只推一次歷史）
 // 提示泡泡放在底欄上方：底欄高度會變（選到一筆時換成設定），用 --foot 跟著
 new ResizeObserver(() => document.documentElement.style.setProperty('--foot', $('#footer').offsetHeight + 'px')).observe($('#footer'));
-function toast(msg, ms = 2200) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms); }
-
 // ---------------------------------------------------------------- three.js 場景
 const dpr = Math.min(window.devicePixelRatio || 1, 2);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -91,7 +90,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 let renderQueued = false;
 function requestRender() {
-  if (renderQueued) return; renderQueued = true;
+  if (renderQueued || mode === 'home') return; renderQueued = true;
   const go = () => { if (!renderQueued) return; renderQueued = false; orientArrowHeads(); syncLabels(); renderer.render(scene, camera); updateHandles(); };
   requestAnimationFrame(go); setTimeout(go, 80);
 }
@@ -120,7 +119,10 @@ function setView(v, persist = false) {
 }
 function markView(key) {
   viewKey = key;
-  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === key));
+  document.querySelectorAll('#vgrid [data-view], #quick-views [data-view]').forEach(b => {
+    b.classList.toggle('on', b.dataset.view === key);
+    b.setAttribute('aria-pressed', String(b.dataset.view === key));
+  });
   const v = VIEWS.find(x => x.key === key);
   $('#view-label').textContent = v ? v.label + (v.key === 'top' && doc.settings.topFaceDown ? '↓' : '') : '視角';
 }
@@ -141,39 +143,22 @@ const localXY = e => { const r = canvas.getBoundingClientRect(); return { x: e.c
 
 // ---------------------------------------------------------------- 頭圖庫、這一步的筆、歷史、存檔
 // lib＝頭圖庫（library.js）；drawing＝打開的這張頭圖；stepIndex＝第幾個步驟；doc＝這一步的筆（layers）與設定（settings 就是 lib.settings）
-let lib = null, drawing = null, stepIndex = 0, mode = 'home';
+let drawing = null, stepIndex = 0, mode = 'home';
 let doc = { layers: [], settings: L.defaultSettings() };
 const history = [], future = [];
 const objects = new Map(); // layer id → { group, dense, hit:[Vector3], segs:[[start,end]] }
 let scalp = null, outlineLine = null, structureGroup = null, headGroup = null;
 let landmarks = []; // computeLandmarks() 的 21 個點（十五點，側面的分左右）：吸附候選、外輪廓與結構線的骨架
-let headList = null, headId = null, transferCtx = null; // 頭模清單、現在載入的是哪顆、換頭模搬圖的對照資料
+let headId = null, transferCtx = null; // 頭模清單、現在載入的是哪顆、換頭模搬圖的對照資料
 let fallen = false; // 這一步現在是「放下」（true）還是「拉起」（false）
 const FALL_STRANDS = 9; // 放下時一片至少畫 9 根，看得出垂下來的樣子
 
 const curStep = () => (drawing ? drawing.steps[stepIndex] || null : null);
-function saveLib() {
-  lib.updatedAt = new Date().toISOString();
-  try { localStorage.setItem(L.STORAGE_KEY, L.serializeLibrary(lib)); } catch (e) { toast('自動儲存失敗：' + (e && e.message || e), 4000); }
-}
 // 每畫一筆：這一步的筆寫回頭圖庫
 function save() {
   L.storeStepLayers(curStep(), doc.layers);
   L.touch(drawing); saveLib();
   updateButtons(); renderStrip(); syncFallBtn();
-}
-// 讀回存在這個瀏覽器裡的頭圖庫。讀不回來：原文另存一份（不蓋掉），開一份新的
-function loadLibrary() {
-  const text = localStorage.getItem(L.STORAGE_KEY);
-  if (text) {
-    try { lib = L.parseLibrary(text); }
-    catch (e) {
-      try { localStorage.setItem(L.STORAGE_KEY + '.unreadable-' + Date.now(), text); } catch { /* 存不下就不另存 */ }
-      toast('頭圖庫讀不回來（原檔另存了一份），先開一份新的：' + e.message, 5000);
-    }
-  }
-  if (!lib) lib = L.newLibrary();
-  doc.settings = lib.settings;
 }
 function snapshot() { return JSON.stringify(doc.layers); }
 function pushHistory() { history.push(snapshot()); if (history.length > 60) history.shift(); future.length = 0; }
@@ -500,7 +485,11 @@ function setTool(t) {
   if (tool !== t) cancelDraft();
   tool = t;
   if (t !== 'select') select(null);
-  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === (t === 'freehand' ? 'line' : t)));
+  document.querySelectorAll('#tools [data-tool]').forEach(b => {
+    const active = b.dataset.tool === (t === 'freehand' ? 'line' : t);
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
   saveUI(); syncUI();
 }
 function setLineShape(s) {
@@ -608,13 +597,14 @@ function stepDiag(delta) {
 // ---------------------------------------------------------------- 分區樣板（正中線、耳到耳、四區、U型區、瀏海三角）
 // 「面」工具第一列按一下：照頭模的點位畫出分線（位置在 templates.js 算）。畫出來是一般的線，用線工具的預設樣式（不跟線工具現在的樣式走），
 // 可以再用「選取」調整；一次復原全部退掉。這一步已經有的那幾條不重畫。鏡像開著時，左右成對的兩條配成一對（之後調一邊，另一邊跟著動）。
-function addTemplate(key) {
+function addTemplate(key, color) {
   const label = TPL.TEMPLATE_LABELS[key];
   let specs;
   try { specs = TPL.templateLines(scalp, landmarks, key, inOutline); } catch (e) { toast(label + '畫不出來：' + (e && e.message || e), 2600); return; }
   const fresh = specs.filter(s => !doc.layers.some(l => TPL.sameLine(l, s)));
   if (!fresh.length) { toast('這一步已經有' + label + '了；要調整用「選取」點那條線', 2400); return; }
   const st = D.defaultToolStyles().line;
+  if (color) st.stroke = color;
   const made = fresh.map(s => ({ spec: s, layer: D.newLayer({ shape: s.shape, points: s.points, section: s.section, style: { stroke: st.stroke, width: st.width }, dashed: st.dashed, arrow: st.arrow }) }));
   pushHistory();
   const built = [];
@@ -706,7 +696,16 @@ function syncUI() {
   const isLift = !!l && D.LIFT_SHAPES.includes(l.shape);
   // 選到一筆時底欄換成「這一筆」：選取列＋（髮片類）提拉、角度、髮長；「更多」再展開轉向、基準、畫法、髮束數、切口
   $('#selbar').hidden = !l;
-  $('#tools').hidden = !!l;
+  $('#tools').hidden = false;
+  const tips = {
+    line: '在髮際線內點兩下，或按住拖曳，畫出一條貼頭分線。',
+    freehand: '按住頭皮拖曳，放開就能完成手畫線。',
+    select: '點選一筆來移動它，或拖曳圓點改變形狀。',
+    point: '點一下頭皮標記位置。用「選取」可把點改成提拉線。',
+    panel: '在頭皮上拖出一條根線，再調整髮片長度和提拉角度。'
+  };
+  $('#tool-hint').hidden = !!l || tool === 'region' || (tool === 'line' && lineShape !== 'two');
+  $('#tool-hint').textContent = tips[tool] || '';
   // 選項列（線的形狀、分區樣板、鏡像）只在畫圖工具、沒選東西時
   $('#optrow').hidden = !!l || tool === 'select';
   const lineOn = ['line', 'freehand'].includes(tool);
@@ -741,7 +740,8 @@ function syncUI() {
     $('#tgl-arrow').setAttribute('aria-pressed', String(st.arrow));
     $('#tgl-arrow').disabled = D.NO_ARROW_SHAPES.includes(st.shape);
     let matched = false;
-    document.querySelectorAll('.sw[data-color]').forEach(b => { const on = b.dataset.color.toLowerCase() === st.stroke.toLowerCase(); b.classList.toggle('on', on); if (on) matched = true; });
+    $('#style-more').style.setProperty('--stroke', st.stroke);
+    document.querySelectorAll('#style-pop .sw[data-color]').forEach(b => { const on = b.dataset.color.toLowerCase() === st.stroke.toLowerCase(); b.classList.toggle('on', on); if (on) matched = true; });
     const custom = $('#sw-custom');
     custom.classList.toggle('has', !!customColor);
     if (customColor) { custom.style.setProperty('--sw', customColor); if (!colorLive) colorInput.value = customColor.toLowerCase(); }
@@ -1477,9 +1477,6 @@ function deletePoint() {
 }
 
 // ---------------------------------------------------------------- 匯出、匯入
-function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()); }
-// 檔案網址留 60 秒才收回：iPhone、iPad 的 Safari 會先問「要下載嗎」，使用者還沒按就收回的話，下載卡住、網址列的進度條一直停著
-function downloadBlob(blob, name) { const a = document.createElement('a'); const url = URL.createObjectURL(blob); a.href = url; a.download = name; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
 async function shareBlob(blob, name, title) {
   const file = new File([blob], name, { type: blob.type });
   if (!navigator.share || !(navigator.canShare && navigator.canShare({ files: [file] }))) { toast('這個瀏覽器不支援分享檔案，改用下載'); downloadBlob(blob, name); return; }
@@ -1495,21 +1492,14 @@ async function pngBlob(size = 2000, matchScreen = false) {
   renderer.setPixelRatio(1); renderer.setSize(W, Hh, false); updateCamera(W / Hh);
   scene.traverse(x => { if (x.isLine2) { x.userData.lw = x.material.linewidth; x.material.linewidth = x.material.linewidth / dpr * scale; } });
   renderer.render(scene, camera);
-  const blob = await new Promise(res => renderer.domElement.toBlob(res, 'image/png'));
+  // toBlob 呼叫時已取樣，立即還原，不讓非同步編碼把下一張圖的視角改回來。
+  const blob = new Promise((resolve, reject) => renderer.domElement.toBlob(
+    b => b ? resolve(b) : reject(new Error('無法產生圖檔')), 'image/png'));
   scene.traverse(x => { if (x.isLine2 && x.userData.lw !== undefined) { x.material.linewidth = x.userData.lw; delete x.userData.lw; } });
   if (prev) prev.visible = true;
   if (sel) rebuildLayer(sel);
   renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); updateCamera(w / h); renderer.render(scene, camera);
   return blob;
-}
-// 匯入：一張頭圖或整個頭圖庫，都加進「我的頭圖」，不蓋掉已經有的
-async function importFile(file) {
-  try {
-    const { added, media } = L.importInto(lib, await file.text());
-    for (const [id, url] of Object.entries(media)) await flat.media.putDataUrl(id, url).catch(e => console.warn('照片存不下來', id, e));
-    saveLib(); renderHome();
-    toast('匯入完成：' + added.map(d => d.title).join('、'), 3000);
-  } catch (e) { toast('匯入失敗：' + e.message, 4000); }
 }
 // 眼睛選單、視角選單的開關照設定顯示
 function applySettings() {
@@ -1530,7 +1520,7 @@ function openStep(i, { keepView = false } = {}) {
   selectedId = null; activeHandle = null;
   stepIndex = Math.max(0, Math.min(drawing.steps.length - 1, i | 0));
   lib.current = { drawingId: drawing.id, stepId: curStep().id, mode };
-  if (L.is2d(drawing)) { flat.openStep(stepIndex); saveLib(); renderChrome(); return; }
+  if (L.is2d(drawing)) { lib.current.view = flat.state.view; flat.openStep(stepIndex); saveLib(); renderChrome(); return; }
   history.length = 0; future.length = 0; // 復原只在同一步裡
   fallen = !!curStep().fall; fallZoom = null; // 這一步記住的「放下」
   for (const id of [...objects.keys()]) removeObject(id);
@@ -1542,17 +1532,21 @@ function openStep(i, { keepView = false } = {}) {
 }
 // 打開一張頭圖：i＝第幾步（null＝上次停的那一步）；nextMode 沒給就照現在的畫面（預覽中還是預覽，其他進畫圖）
 // 先換上這張頭圖用的頭模（沒載入過要下載，所以是非同步的）
-async function openDrawing(id, i = null, nextMode = null) {
+export async function openDrawing(id, i = null, nextMode = null) {
   const d = L.drawingById(lib, id); if (!d) return;
   const want = H.headOf(headList, d);
-  if (d.head !== want) { d.head = want; saveLib(); } // 記的那顆不在清單裡：改用預設那顆
-  try { await useHead(want); } catch (e) { toast('頭模載入失敗：' + e.message, 4000); return; }
+  await useHead(want);
+  if (d.head !== want) d.head = want;
   if (drawing && L.is2d(drawing) && drawing !== d) flat.close();
   drawing = d;
   document.body.dataset.kind = d.kind;
   let at = i;
   if (at === null) { const last = lib.current && lib.current.drawingId === id ? d.steps.findIndex(s => s.id === lib.current.stepId) : -1; at = last >= 0 ? last : 0; }
-  if (L.is2d(d)) await flat.open(d, currentHead(), lib.current && lib.current.drawingId === id ? lib.current.view : null);
+  if (L.is2d(d)) {
+    const last = lib.current?.drawingId === id ? lib.current : null;
+    await flat.open(d, currentHead(), last?.view);
+    if (!last && !d.steps.some(s => s.shapes.length)) flat.setLayout('all');
+  }
   else setStructureVisible(!!lib.settings.structure); // 2D 那邊可能改過結構線開關（兩邊共用）
   setMode(nextMode || (mode === 'preview' ? 'preview' : 'draw'), false);
   openStep(at);
@@ -1561,7 +1555,15 @@ async function openDrawing(id, i = null, nextMode = null) {
 // 這張頭圖換一顆頭模：已經畫的圖跟著搬到新頭上相對的位置（transfer.js；2D 在 flat/editor.js 裡搬）
 async function switchHead(id) {
   if (!drawing || id === drawing.head) return;
-  if (!transferCtx) { toast('換頭模的對照資料讀不到，不能換'); return; }
+  if (!transferCtx) {
+    showLoading('準備換頭模…');
+    try {
+      const r = await fetch(H.TRANSFER_URL);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      transferCtx = TR.makeContext(await r.json());
+    } catch { toast('換頭模的對照資料讀不到，請重試'); return; }
+    finally { loadingBox.hidden = true; }
+  }
   if (!L.is2d(drawing)) save();
   const from = drawing.head;
   let h;
@@ -1577,6 +1579,7 @@ async function switchHead(id) {
 }
 // 換畫面：home＝我的頭圖、draw＝畫圖、preview＝預覽（工具收起來，只剩頭模和換步驟）
 function setMode(m, reopen = true) {
+  if (m !== mode) $('#toast').classList.remove('show');
   mode = m;
   document.body.dataset.mode = m;
   closePops(); cancelDraft();
@@ -1589,8 +1592,8 @@ function setMode(m, reopen = true) {
   $('#flat').hidden = !flatOn;
   $('#recenter').hidden = m !== 'preview';
   $('#view-btn').hidden = m !== 'draw';
-  if (lib.current) { lib.current.mode = m; saveLib(); }
-  if (m === 'home') { if (drawing && L.is2d(drawing)) flat.close(); renderHome(); }
+  if (lib.current && reopen) { lib.current.mode = m; saveLib(); }
+  if (m === 'home') { if (drawing && L.is2d(drawing)) flat.close(); document.dispatchEvent(new Event('headmap:home')); }
   else { renderChrome(); if (flatOn) flat.setMode(m); else if (reopen) resize(); }
   if (!flatOn && m === 'draw' && curStep() && fallen !== !!curStep().fall) setFallen(!!curStep().fall); // 預覽時按過放下／拉起：回畫圖照這一步記住的
   updateButtons(); updateHandles(); requestRender();
@@ -1610,7 +1613,6 @@ function renderStrip() {
     + '<button type="button" class="add" aria-label="在這一步後面加一步"><svg><use href="#i-plus"/></svg></button>';
   const on = strip.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // 預覽下方的換步列：上一步、圓點（步驟多於 14 個就寫「i／n」）、下一步，圓點上面寫這一步的名字。只有一步時整條藏起來
 function renderPreviewNav() {
   const n = drawing.steps.length;
@@ -1629,163 +1631,17 @@ function goStep(d) { const j = stepIndex + d; if (j < 0 || j >= drawing.steps.le
   nav.addEventListener('pointercancel', () => { sid = null; });
 }
 
-// ---------------------------------------------------------------- 首頁：我的頭圖（全部、收藏、資料夾、回收桶；排序、搜尋）
-const home = { box: 'all', sort: 'updated', query: '' };
-const thumbUrls = new Map(); // 頭圖 id → 縮圖的 object URL（縮圖存在 IndexedDB）
-const kindLabel = d => (L.is2d(d) ? '2D 五視圖' : '3D');
-function renderHome() {
-  if (!['all', 'star', 'trash'].includes(home.box) && !lib.folders.some(f => f.id === home.box)) home.box = 'all';
-  const cur = lib.current && lib.current.drawingId, trash = home.box === 'trash';
-  const boxes = [['all', '全部'], ['star', '★ 收藏'], ...lib.folders.map(f => [f.id, f.name])];
-  $('#home-boxes').innerHTML = boxes.map(([id, name]) => `<button type="button" class="chip${home.box === id ? ' on' : ''}" data-box="${esc(id)}">${esc(name)}</button>`).join('')
-    + '<button type="button" class="chip add" id="home-add-folder" aria-label="新增資料夾"><svg><use href="#i-folder-plus"/></svg></button>'
-    + `<button type="button" class="chip${trash ? ' on' : ''}" data-box="trash"><svg><use href="#i-trash"/></svg><span>回收桶</span></button>`;
-  document.querySelectorAll('#home-sort [data-sort]').forEach(b => b.classList.toggle('on', b.dataset.sort === home.sort));
-  const list = L.listDrawings(lib, home);
-  const folderName = id => (lib.folders.find(f => f.id === id) || {}).name;
-  $('#home-list').innerHTML = list.length ? list.map(d => {
-    const drawn = d.steps.filter(s => L.stepItems(s).length).length, m = H.modelById(headList, H.headOf(headList, d));
-    const sub = [kindLabel(d), m ? m.label : '', d.steps.length + ' 步' + (drawn ? '（已畫 ' + drawn + '）' : ''), d.folder && home.box === 'all' ? '📁 ' + folderName(d.folder) : ''].filter(Boolean).join('・');
-    const when = trash ? '刪除於 ' + shortDate(d.trashedAt) : shortDate(d.updatedAt);
-    const thumb = thumbUrls.get(d.id);
-    return `<div class="drawing-item${d.id === cur ? ' cur' : ''}${trash ? ' trashed' : ''}" data-drawing="${esc(d.id)}">`
-      + `<button type="button" class="di-open" data-open="${esc(d.id)}" aria-label="打開${esc(d.title)}"><span class="di-ico${thumb ? ' has' : ''}" data-thumb="${esc(d.id)}">${thumb ? `<img alt="" src="${thumb}">` : esc([...d.title][0] || '?')}</span>`
-      + `<span class="di-txt"><span class="di-t">${d.star ? '<b class="star">★</b>' : ''}${esc(d.title)}</span><span class="di-s">${esc(sub)}</span><span class="di-s">${esc(when)}</span></span></button>`
-      + `<button type="button" class="ic di-more" data-more="${esc(d.id)}" aria-label="${esc(d.title)}的更多動作"><svg><use href="#i-more"/></svg></button></div>`;
-  }).join('') : `<p class="home-empty">${trash ? '回收桶是空的' : home.query ? '找不到「' + esc(home.query) + '」' : home.box === 'all' ? '還沒有頭圖，按右上角的＋開始畫' : '這裡還沒有頭圖'}</p>`;
-  loadThumbs(list);
-}
-const shortDate = iso => { const t = new Date(iso); if (Number.isNaN(+t)) return ''; const p = n => String(n).padStart(2, '0'); return t.getFullYear() + '/' + p(t.getMonth() + 1) + '/' + p(t.getDate()) + ' ' + p(t.getHours()) + ':' + p(t.getMinutes()); };
-async function loadThumbs(list) {
-  for (const d of list) {
-    if (thumbUrls.has(d.id)) continue;
-    const blob = await flat.media.get('thumb:' + d.id).catch(() => null);
-    if (!blob) continue;
-    thumbUrls.set(d.id, URL.createObjectURL(blob));
-    const el = document.querySelector(`[data-thumb="${CSS.escape(d.id)}"]`);
-    if (el) { el.classList.add('has'); el.innerHTML = `<img alt="" src="${thumbUrls.get(d.id)}">`; }
-  }
+function renderHeadChoices(el, chosen) {
+  el.innerHTML = headList.models.map(m => `<button type="button" class="head-opt${m.id === chosen ? ' on' : ''}" data-head="${esc(m.id)}" aria-pressed="${m.id === chosen}"><b>${esc(m.label)}</b><span>${esc(m.sub)}</span>${m.id === headList.default ? '<em>預設</em>' : ''}</button>`).join('');
 }
 // 離開一張頭圖時存一張縮圖（首頁清單用）
 async function saveThumb(d) {
   try {
-    const blob = L.is2d(d) ? await flat.thumbnail() : await pngBlob(240);
+    const blob = L.is2d(d) ? await flat.thumbnail() : await pngBlob(440);
     if (!blob) return;
     await flat.media.put('thumb:' + d.id, blob);
-    if (thumbUrls.has(d.id)) URL.revokeObjectURL(thumbUrls.get(d.id));
-    thumbUrls.delete(d.id);
+    document.dispatchEvent(new CustomEvent('headmap:thumbnail', { detail: { id: d.id, blob } }));
   } catch (e) { console.warn('縮圖存不下來', e); }
-}
-// 回收桶裡超過 30 天的頭圖：連照片一起清掉
-function purgeTrash() {
-  const old = L.expiredDrawings(lib); if (!old.length) return;
-  for (const d of old) removeDrawingFiles(d);
-  lib.drawings = lib.drawings.filter(d => !old.includes(d)); saveLib();
-}
-function removeDrawingFiles(d) {
-  const ids = [...L.mediaIds(d), 'thumb:' + d.id];
-  const still = new Set(lib.drawings.filter(x => x !== d).flatMap(L.mediaIds)); // 複製出來的頭圖共用同一份照片
-  for (const id of ids) if (!still.has(id)) flat.media.del(id).catch(() => {});
-}
-$('#home-boxes').addEventListener('click', e => {
-  if (e.target.closest('#home-add-folder')) { const n = prompt('新資料夾的名字'); if (n === null) return; try { const f = L.addFolder(lib, n); home.box = f.id; saveLib(); renderHome(); } catch (err) { toast(err.message); } return; }
-  const b = e.target.closest('[data-box]'); if (!b) return;
-  if (home.box === b.dataset.box && lib.folders.some(f => f.id === b.dataset.box)) { openFolderSheet(b.dataset.box); return; } // 再按一次已選的資料夾＝改名、刪除
-  home.box = b.dataset.box; renderHome();
-});
-document.querySelectorAll('#home-sort [data-sort]').forEach(b => b.addEventListener('click', () => { home.sort = b.dataset.sort; renderHome(); }));
-$('#home-search').addEventListener('input', e => { home.query = e.target.value; renderHome(); });
-$('#home-list').addEventListener('click', e => {
-  const more = e.target.closest('[data-more]'); if (more) { openItemSheet(more.dataset.more); return; }
-  const b = e.target.closest('[data-open]'); if (!b) return;
-  const d = L.drawingById(lib, b.dataset.open);
-  if (d && d.trashedAt) { openItemSheet(d.id); return; }
-  openDrawing(b.dataset.open, null, 'draw');
-});
-// 新增一張頭圖：名字（可以不填），按 3D 或 2D 就直接開始畫。3D 用預設那顆（頭模 4），進去後在眼睛選單換；
-// 2D 固定用 heads.json 的 default2d（頭模 2），不能換
-const newsheet = $('#newsheet');
-function renderHeadChoices(el, chosen) {
-  el.innerHTML = headList.models.map(m => `<button type="button" class="head-opt${m.id === chosen ? ' on' : ''}" data-head="${esc(m.id)}" aria-pressed="${m.id === chosen}"><b>${esc(m.label)}</b><span>${esc(m.sub)}</span>${m.id === headList.default ? '<em>預設</em>' : ''}</button>`).join('');
-}
-$('#home-new').addEventListener('click', () => { $('#ns-title').value = ''; newsheet.showModal(); });
-$('#ns-kind').addEventListener('click', e => {
-  const b = e.target.closest('[data-kind]'); if (!b) return;
-  const folder = lib.folders.some(f => f.id === home.box) ? home.box : null;
-  const d = L.newDrawing($('#ns-title').value.trim().slice(0, 40) || L.UNTITLED, { kind: b.dataset.kind, head: b.dataset.kind === '2d' ? H.flatHead(headList) : headList.default, folder });
-  if (home.box === 'trash' || home.box === 'star') home.box = 'all';
-  lib.drawings.push(d); saveLib(); newsheet.close(); openDrawing(d.id, 0, 'draw');
-});
-newsheet.addEventListener('click', e => { if (e.target === newsheet) newsheet.close(); });
-$('#ns-close').addEventListener('click', () => newsheet.close());
-// 一張頭圖的動作（首頁的 ⋯）：改名、收藏、移到資料夾、複製、匯出、刪除；回收桶裡：還原、永久刪除
-const itemsheet = $('#itemsheet');
-let itemId = null;
-function openItemSheet(id) {
-  const d = L.drawingById(lib, id); if (!d) return;
-  itemId = id;
-  $('#is-title').textContent = d.title;
-  $('#is-sub').textContent = kindLabel(d) + '・' + H.headLabel(H.modelById(headList, H.headOf(headList, d)));
-  const trash = !!d.trashedAt;
-  for (const el of itemsheet.querySelectorAll('[data-live]')) el.hidden = trash;
-  for (const el of itemsheet.querySelectorAll('[data-trash]')) el.hidden = !trash;
-  $('#is-star').textContent = d.star ? '取消收藏' : '★ 加入收藏';
-  $('#is-folder').innerHTML = '<option value="">（不放資料夾）</option>' + lib.folders.map(f => `<option value="${esc(f.id)}"${d.folder === f.id ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
-  itemsheet.showModal();
-}
-const itemDrawing = () => L.drawingById(lib, itemId);
-itemsheet.addEventListener('click', e => { if (e.target === itemsheet) itemsheet.close(); });
-$('#is-close').addEventListener('click', () => itemsheet.close());
-$('#is-open').addEventListener('click', () => { itemsheet.close(); openDrawing(itemId, null, 'draw'); });
-$('#is-rename').addEventListener('click', () => { const d = itemDrawing(); const n = prompt('頭圖的名字', d.title); if (n === null) return; d.title = n.trim().slice(0, 40) || L.UNTITLED; L.touch(d); saveLib(); itemsheet.close(); renderHome(); });
-$('#is-star').addEventListener('click', () => { const d = itemDrawing(); if (d.star) delete d.star; else d.star = true; saveLib(); itemsheet.close(); renderHome(); });
-$('#is-folder').addEventListener('change', e => { const d = itemDrawing(); if (e.target.value) d.folder = e.target.value; else delete d.folder; saveLib(); itemsheet.close(); renderHome(); toast(e.target.value ? '移到「' + lib.folders.find(f => f.id === e.target.value).name + '」' : '移出資料夾'); });
-$('#is-dup').addEventListener('click', async () => { const d = itemDrawing(); const c = L.duplicateDrawing(lib, d); const t = await flat.media.get('thumb:' + d.id).catch(() => null); if (t) await flat.media.put('thumb:' + c.id, t).catch(() => {}); saveLib(); itemsheet.close(); renderHome(); toast('複製好了：' + c.title); });
-$('#is-export').addEventListener('click', async () => { const d = itemDrawing(); itemsheet.close(); await exportDrawingFile(d); });
-$('#is-trash').addEventListener('click', () => { const d = itemDrawing(); L.trashDrawing(d); if (lib.current && lib.current.drawingId === d.id) lib.current = null; saveLib(); itemsheet.close(); renderHome(); toast('「' + d.title + '」移到回收桶（' + L.TRASH_DAYS + ' 天後自動清掉）', 3000); });
-$('#is-restore').addEventListener('click', () => { const d = itemDrawing(); L.restoreDrawing(d); saveLib(); itemsheet.close(); renderHome(); toast('「' + d.title + '」還原了'); });
-$('#is-purge').addEventListener('click', () => {
-  const d = itemDrawing(); if (!confirm('永久刪除「' + d.title + '」？刪了就找不回來。')) return;
-  removeDrawingFiles(d); lib.drawings = lib.drawings.filter(x => x !== d); saveLib(); itemsheet.close(); renderHome();
-});
-// 資料夾：改名、刪除（裡面的頭圖回到「全部」，不會被刪）
-function openFolderSheet(id) {
-  const f = lib.folders.find(x => x.id === id); if (!f) return;
-  const n = prompt('資料夾改名（清空＝刪除這個資料夾；裡面的頭圖不會被刪）', f.name); if (n === null) return;
-  if (!n.trim()) { if (confirm('刪除資料夾「' + f.name + '」？裡面的頭圖會回到「全部」。')) { L.deleteFolder(lib, id); home.box = 'all'; saveLib(); renderHome(); } return; }
-  try { L.renameFolder(lib, id, n); saveLib(); renderHome(); } catch (e) { toast(e.message); }
-}
-const homesheet = $('#homesheet'), aboutsheet = $('#aboutsheet');
-$('#home-more').addEventListener('click', () => {
-  const live = lib.drawings.filter(d => !d.trashedAt).length;
-  $('#home-status').textContent = live + ' 張頭圖・自動存在這個瀏覽器裡（清除瀏覽器資料會不見，記得匯出備份）';
-  homesheet.showModal();
-});
-homesheet.addEventListener('click', e => { if (e.target === homesheet) homesheet.close(); });
-$('#hs-close').addEventListener('click', () => homesheet.close());
-$('#hs-import').addEventListener('click', () => { homesheet.close(); $('#file-input').click(); });
-$('#hs-export').addEventListener('click', async () => {
-  homesheet.close();
-  const media = await collectMedia(lib.drawings.filter(d => !d.trashedAt));
-  downloadBlob(new Blob([L.exportLibrary(lib, media)], { type: 'application/json' }), '頭圖_全部_' + stamp() + '.json'); toast('已產生全部頭圖的 JSON 下載（含照片）');
-});
-$('#hs-about').addEventListener('click', () => { homesheet.close(); aboutsheet.showModal(); });
-$('#hs-help').addEventListener('click', () => { homesheet.close(); $('#helpsheet').showModal(); });
-$('#help-close').addEventListener('click', () => $('#helpsheet').close());
-$('#helpsheet').addEventListener('click', e => { if (e.target === $('#helpsheet')) $('#helpsheet').close(); });
-aboutsheet.addEventListener('click', e => { if (e.target === aboutsheet) aboutsheet.close(); });
-$('#as-close').addEventListener('click', () => aboutsheet.close());
-$('#file-input').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
-// 匯出一張頭圖（照片、底圖一起帶）
-async function exportDrawingFile(d) {
-  const media = await collectMedia([d]);
-  downloadBlob(new Blob([L.exportDrawing(d, media)], { type: 'application/json' }), '頭圖_' + fileSafe(d.title) + '_' + stamp() + '.json');
-  toast('已產生「' + d.title + '」的 JSON 下載');
-}
-async function collectMedia(list) {
-  const out = {};
-  for (const id of new Set(list.flatMap(L.mediaIds))) { const url = await flat.media.dataUrl(id).catch(() => null); if (url) out[id] = url; }
-  return out;
 }
 
 // ---------------------------------------------------------------- 步驟條、這一步（對話框）
@@ -1833,6 +1689,9 @@ function openStepSheet() {
 const photoUrls = new Map();
 async function renderPhotos() {
   const ids = drawing.photos || [];
+  for (const [id, url] of photoUrls) {
+    if (!ids.includes(id)) { URL.revokeObjectURL(url); photoUrls.delete(id); }
+  }
   $('#ss-photo-add').disabled = ids.length >= L.PHOTO_MAX;
   $('#ss-photo-count').textContent = ids.length + '／' + L.PHOTO_MAX;
   const box = $('#ss-photos');
@@ -1847,12 +1706,21 @@ async function renderPhotos() {
 $('#ss-photo-add').addEventListener('click', () => $('#photo-input').click());
 $('#photo-input').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
-  const room = L.PHOTO_MAX - (drawing.photos || []).length;
+  const target = drawing;
+  const room = L.PHOTO_MAX - (target.photos || []).length;
   if (files.length > room) toast('一張頭圖最多 ' + L.PHOTO_MAX + ' 張照片，多的沒有加進來');
   for (const f of files.slice(0, Math.max(0, room))) {
-    try { const id = await flat.media.addImage(f, 1600); drawing.photos = [...(drawing.photos || []), id]; } catch (err) { toast('照片讀不進來：' + err.message); }
+    try {
+      const id = await flat.media.addImage(f, 1600);
+      if (!lib.drawings.includes(target) || target.photos?.length >= L.PHOTO_MAX) {
+        await flat.media.del(id);
+        continue;
+      }
+      target.photos = [...(target.photos || []), id];
+    } catch (err) { toast('照片讀不進來：' + err.message); }
   }
-  L.touch(drawing); saveLib(); renderPhotos();
+  L.touch(target); saveLib();
+  if (drawing === target) renderPhotos();
 });
 $('#ss-photos').addEventListener('click', e => { const b = e.target.closest('[data-photo]'); if (b) openPhoto(b.dataset.photo); });
 const photosheet = $('#photosheet');
@@ -1863,8 +1731,9 @@ $('#ph-close').addEventListener('click', () => photosheet.close());
 $('#ph-del').addEventListener('click', () => {
   if (!confirm('把這張照片從頭圖拿掉？')) return;
   drawing.photos = (drawing.photos || []).filter(x => x !== photoId); if (!drawing.photos.length) delete drawing.photos;
-  if (!lib.drawings.some(d => (d.photos || []).includes(photoId))) flat.media.del(photoId).catch(() => {});
-  L.touch(drawing); saveLib(); photosheet.close(); renderPhotos();
+  L.touch(drawing);
+  if (saveLib() && !lib.drawings.some(d => L.mediaIds(d).includes(photoId))) flat.media.del(photoId).catch(() => {});
+  photosheet.close(); renderPhotos();
 });
 $('#ss-note').addEventListener('input', e => { const t = e.target.value.slice(0, L.NOTE_MAX); if (t) drawing.note = t; else delete drawing.note; textChanged(); });
 // 頭模：換一顆（已經畫的圖跟著搬）
@@ -1875,11 +1744,13 @@ headsheet.addEventListener('click', e => { if (e.target === headsheet) headsheet
 $('#hd-close').addEventListener('click', () => headsheet.close());
 // 改圖名、步驟名：邊打邊記，停手 0.3 秒才存檔、更新頂欄
 let textTimer = 0;
-function textChanged() { clearTimeout(textTimer); textTimer = setTimeout(() => { saveLib(); renderChrome(); }, 300); }
+function flushText() { clearTimeout(textTimer); textTimer = 0; saveLib(); renderChrome(); }
+function textChanged() { L.touch(drawing); clearTimeout(textTimer); textTimer = setTimeout(flushText, 300); }
+document.addEventListener('visibilitychange', () => { if (document.hidden && textTimer) flushText(); });
 $('#ss-title').addEventListener('input', e => { curStep().title = e.target.value.trim(); textChanged(); });
 $('#ss-drawing-title').addEventListener('input', e => { drawing.title = e.target.value.trim() || L.UNTITLED; $('#ss-drawing').textContent = drawing.title; textChanged(); });
 stepsheet.addEventListener('click', e => { if (e.target === stepsheet) stepsheet.close(); });
-stepsheet.addEventListener('close', () => { clearTimeout(textTimer); saveLib(); renderChrome(); });
+stepsheet.addEventListener('close', () => { if (textTimer) flushText(); });
 $('#ss-close').addEventListener('click', () => stepsheet.close());
 $('#ss-list').addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (!b) return; stepsheet.close(); openStep(+b.dataset.goto); });
 $('#ss-add').addEventListener('click', () => { const j = L.addStep(drawing, stepIndex); saveLib(); openStep(j); openStepSheet(); });
@@ -1895,7 +1766,6 @@ $('#ss-clear').addEventListener('click', () => {
   if (L.is2d(drawing)) { flat.clearStep(); stepsheet.close(); return; }
   pushHistory(); doc.layers = []; select(null); rebuild(); commit(); stepsheet.close();
 });
-const fileSafe = s => s.replace(/[\\/:*?"<>|\s]+/g, '_');
 const pngName = () => '頭圖3D_' + fileSafe(drawing.title) + '_' + L.stepLabel(stepIndex) + '_' + stamp() + '.png';
 $('#ss-png').addEventListener('click', async () => { stepsheet.close(); downloadBlob(await pngBlob(), pngName()); toast('已產生 PNG 下載（2000×2000 透明，不含點位名稱）'); });
 $('#ss-share-png').addEventListener('click', async () => { stepsheet.close(); shareBlob(await pngBlob(), pngName(), '頭圖 3D'); });
@@ -1944,6 +1814,9 @@ for (const key of ['front_left_45', 'front', 'front_right_45', 'left', 'top', 'r
   const v = VIEWS.find(x => x.key === key);
   const b = document.createElement('button'); b.type = 'button'; b.dataset.view = v.key; b.textContent = v.label; b.setAttribute('aria-label', '視角：' + v.label);
   b.addEventListener('click', () => { setView(v, true); closePops(); });
+  const quick = b.cloneNode(true);
+  quick.addEventListener('click', () => b.click());
+  $('#quick-views').append(quick);
   vgrid.append(b);
 }
 $('#tgl-topdown').addEventListener('click', () => { lib.settings.topFaceDown = !lib.settings.topFaceDown; saveLib(); applySettings(); if (viewKey === 'top') setView(VIEWS.find(v => v.key === 'top'), true); });
@@ -1984,11 +1857,14 @@ $('#rep-gap-dec').addEventListener('click', () => stepRep('gap', -1)); $('#rep-g
 $('#rep-dir-pos').addEventListener('click', () => { repDir = 1; syncRepeatPop(); }); $('#rep-dir-neg').addEventListener('click', () => { repDir = -1; syncRepeatPop(); });
 $('#rep-deg-dec').addEventListener('click', () => stepDiag(-SEC.DIAG_STEP)); $('#rep-deg-inc').addEventListener('click', () => stepDiag(SEC.DIAG_STEP));
 $('#rep-go').addEventListener('click', makeRepeats);
-document.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => addTemplate(b.dataset.tpl)));
+document.querySelectorAll('#tpl-kind [data-tpl]').forEach(b => b.addEventListener('click', () => addTemplate(b.dataset.tpl)));
 document.querySelectorAll('[data-rmode]').forEach(b => b.addEventListener('click', () => setRegionMode(b.dataset.rmode)));
 
 // ---------------------------------------------------------------- 介面接線
-document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+document.querySelectorAll('#tools [data-tool]').forEach(b => b.addEventListener('click', () => {
+  if (selectedId) select(null);
+  setTool(b.dataset.tool);
+}));
 $('#undo').addEventListener('click', () => { if (drawing && L.is2d(drawing)) flat.undo(); else undo(); });
 $('#redo').addEventListener('click', () => { if (drawing && L.is2d(drawing)) flat.redo(); else redo(); });
 const setFlag = (k, v) => { lib.settings[k] = v; saveLib(); applySettings(); };
@@ -1999,10 +1875,10 @@ $('#tgl-labels').addEventListener('click', () => { setFlag('labels', !lib.settin
 $('#tgl-ghost').addEventListener('click', () => { setFlag('ghost', !lib.settings.ghost); buildGhosts(); });
 $('#tgl-mirror').addEventListener('click', () => { lib.settings.mirror = !lib.settings.mirror; saveLib(); syncUI(); toast(lib.settings.mirror ? '鏡像開：畫左邊會自動畫右邊' : '鏡像關', 1500); });
 $('#tgl-snap').addEventListener('click', () => { setFlag('snap', !lib.settings.snap); clearSnap(); updateHandles(); });
-document.querySelectorAll('[data-dash]').forEach(b => b.addEventListener('click', () => applyStyle({ dashed: b.dataset.dash === '1' })));
+document.querySelectorAll('#style-chips [data-dash]').forEach(b => b.addEventListener('click', () => applyStyle({ dashed: b.dataset.dash === '1' })));
 document.querySelectorAll('[data-width]').forEach(b => b.addEventListener('click', () => applyStyle({ width: +b.dataset.width })));
 $('#tgl-arrow').addEventListener('click', () => { const st = activeStyle(); if (st) applyStyle({ arrow: !st.arrow }); });
-document.querySelectorAll('.sw[data-color]').forEach(b => b.addEventListener('click', () => applyStyle({ stroke: b.dataset.color })));
+document.querySelectorAll('#style-pop .sw[data-color]').forEach(b => b.addEventListener('click', () => applyStyle({ stroke: b.dataset.color })));
 // 自訂顏色：手指直接按到蓋在「＋」上的選色器。已經有自訂色就先套用它（選色器跳出來後不改也算數）；拖動選色只推一次歷史
 colorInput.addEventListener('click', () => { colorLive = false; const st = activeStyle(); if (customColor && st && st.stroke.toLowerCase() !== customColor.toLowerCase()) applyStyle({ stroke: customColor }); });
 colorInput.addEventListener('input', () => { customColor = colorInput.value.toUpperCase(); saveUI(); applyStyle({ stroke: customColor }, colorLive); colorLive = true; });
@@ -2013,7 +1889,7 @@ $('#sel-delete').addEventListener('click', () => { const l = layerById(selectedI
 $('#sel-flip').addEventListener('click', flipSelected); $('#sel-bend').addEventListener('click', bendSelected); $('#sel-delpoint').addEventListener('click', deletePoint);
 document.querySelectorAll('[data-ostyle]').forEach(b => b.addEventListener('click', () => setOutlineStyle(b.dataset.ostyle)));
 function goHome() {
-  if (drawing && !drawing.trashedAt) saveThumb(drawing).then(() => { if (mode === 'home') renderHome(); }); // 縮圖存好了再把清單畫一次
+  if (drawing && !drawing.trashedAt) saveThumb(drawing);
   setMode('home');
 }
 $('#go-home').addEventListener('click', goHome);
@@ -2073,14 +1949,14 @@ document.addEventListener('keydown', e => {
 const flat = createFlat({
   THREE, renderer, toast,
   lib: () => lib, drawing: () => drawing, stepIndex: () => stepIndex, mode: () => mode,
-  saved: () => { L.touch(drawing); saveLib(); updateButtons(); renderStrip(); },
+  saved: () => { L.touch(drawing); const ok = saveLib(); updateButtons(); renderStrip(); return ok; },
   changed: () => updateButtons(),
-  goStep, openStepSheet, downloadBlob, shareBlob, stamp, fileSafe, prepareHead,
+  goStep, openStepSheet, downloadBlob, shareBlob, stamp, fileSafe, prepareHead, saveView: saveLib,
 });
 
 // 給自動化測試用
 window.head3d = {
-  ready: false,
+  ready: true,
   get lib() { return lib; }, get drawing() { return drawing; }, get stepIndex() { return stepIndex; }, get mode() { return mode; },
   get doc() { return doc; }, get scalp() { return scalp; }, get objects() { return objects; }, get selectedId() { return selectedId; }, get landmarks() { return landmarks; },
   get headId() { return headId; }, get flat() { return flat; },
@@ -2092,9 +1968,6 @@ window.head3d = {
 // ---------------------------------------------------------------- 頭模：四顆，每張頭圖記自己用哪一顆
 // 第一次用到才下載；載入過的留在記憶體（換回來不用再算一次外輪廓與點位）。
 const heads = new Map(); // id → { id, model, group, scalp, landmarks, outlinePts, outlineDirs, lines, structure }
-const loadingBox = $('#loading');
-function showLoading(text) { loadingBox.hidden = false; loadingBox.classList.remove('failed'); loadingBox.querySelector('span').textContent = text; }
-function loadFailed(msg) { loadingBox.hidden = false; loadingBox.classList.add('failed'); loadingBox.querySelector('span').textContent = msg; }
 async function prepareHead(id) {
   if (heads.has(id)) return heads.get(id);
   const model = H.modelById(headList, id);
@@ -2128,7 +2001,7 @@ function applyHead(h) {
   structureGroup = h.structure; scene.add(structureGroup);
   scalp = h.scalp; landmarks = h.landmarks; outlinePts = h.outlinePts; outlineDirs = h.outlineDirs; headId = h.id;
   buildOutline(outlineStyle);
-  if (lib) { setOutlineVisible(lib.settings.outline); setStructureVisible(lib.settings.structure); }
+  applySettings();
   requestRender();
 }
 async function useHead(id) {
@@ -2136,31 +2009,29 @@ async function useHead(id) {
   const cached = heads.has(id);
   if (!cached) showLoading('載入' + H.headLabel(H.modelById(headList, id)) + '…');
   try { const h = await prepareHead(id); applyHead(h); return h; }
-  finally { if (!cached) loadingBox.hidden = true; }
+  finally { if (!cached && !$('#home').inert) loadingBox.hidden = true; }
 }
 const currentHead = () => heads.get(headId) || null;
 const projectOnScalp = p => { const q = scalp.nearest(p).point; return { x: q.x, y: q.y, z: q.z }; };
 
-// ---------------------------------------------------------------- 啟動
-(async function main() {
-  loadUI();
-  setView(VIEWS[1]); resize();
-  try {
-    const [lr, tr] = await Promise.all([fetch(H.HEADS_URL), fetch(H.TRANSFER_URL)]);
-    if (!lr.ok) throw new Error('頭模清單 HTTP ' + lr.status);
-    headList = await lr.json();
-    const bad = H.validateHeads(headList); if (bad.length) throw new Error(bad[0]);
-    if (tr.ok) { try { transferCtx = TR.makeContext(await tr.json()); } catch (e) { console.warn('換頭模的對照資料讀不進來', e); } }
-  } catch (e) { loadFailed('頭模清單讀不到：' + e.message); return; }
-  try { loadLibrary(); } catch (e) { loadFailed('頭圖庫讀不進來：' + e.message); return; }
-  const last = lib.current, lastDrawing = last && L.drawingById(lib, last.drawingId);
-  try { await useHead(lastDrawing && ['draw', 'preview'].includes(last.mode) ? H.headOf(headList, lastDrawing) : headList.default); }
-  catch (e) { loadFailed('頭模載入失敗：' + e.message); return; }
-  loadingBox.hidden = true;
-  setTool(tool); applySettings(); purgeTrash();
-  // 上次停在畫圖或預覽，就回到那張頭圖的那一步；否則到首頁
-  if (lastDrawing && !lastDrawing.trashedAt && ['draw', 'preview'].includes(last.mode)) await openDrawing(lastDrawing.id, null, last.mode);
-  else setMode('home');
-  window.head3d.ready = true;
-  requestRender();
-})();
+// 由首頁選擇分區範本後，呼叫編輯器原本的樣板功能。分線可選取、修改、復原。
+export function startTemplate(key, color) {
+  if (L.is2d(drawing)) {
+    flat.setLayout('all');
+    flat.addTemplate(key, true, color);
+  } else {
+    const angles = { four: [43, 38], uzone: [-130, 45], fringe: [0, 33], ear: [-75, 32] };
+    const [az, el] = angles[key];
+    const dir = new THREE.Vector3().setFromSphericalCoords(CAMERA_DISTANCE, THREE.MathUtils.degToRad(90 - el), THREE.MathUtils.degToRad(az));
+    camera.position.copy(CAMERA_TARGET).add(dir);
+    controls.update();
+    markView(null);
+    addTemplate(key, color);
+  }
+}
+
+// 第一次開啟作品才建立場景。只看圖庫時，不下載模型、不建立 WebGL。
+doc.settings = lib.settings;
+loadUI();
+setView(VIEWS[1]);
+setTool(tool);

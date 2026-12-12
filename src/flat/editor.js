@@ -87,7 +87,7 @@ export function createFlat(app) {
   // ---------------------------------------------------------------- 打開、關掉、換步驟
   async function open(d, h, lastView) {
     drawing = d; head = h; history.length = 0; future.length = 0; selId = null;
-    if (lastView && VIEW_IDS.includes(lastView)) view = lastView;
+    view = VIEW_IDS.includes(lastView) ? lastView : 'front';
     for (const v of VIEW_IDS) vbs[v] = fitBox(v);
     root.classList.add('loading');
     try { tpls = await templatesFor(app.THREE, app.renderer, h); }
@@ -189,7 +189,15 @@ export function createFlat(app) {
     syncTools();
   }
   function setLayout(l) { layout = l; saveUI(); syncLayout(); }
-  function setView(v) { if (!VIEW_IDS.includes(v)) return; cancelDraft(); if (view !== v) select(null); view = v; if (app.lib().current) app.lib().current.view = v; layout = 'one'; saveUI(); syncLayout(); }
+  function setView(v) {
+    if (!VIEW_IDS.includes(v)) return;
+    cancelDraft();
+    if (view !== v) select(null);
+    view = v;
+    const current = app.lib().current;
+    if (current && current.view !== view) { current.view = view; app.saveView(); }
+    layout = 'one'; saveUI(); syncLayout();
+  }
 
   // ---------------------------------------------------------------- 畫出來
   function bgOpt(v) {
@@ -212,11 +220,30 @@ export function createFlat(app) {
     gShapes.innerHTML = inView(view).map(s => shapeSvg(s)).join('');
     updateUi();
   }
+  // 總覽的格子只有原圖的幾分之一。先用半解析度加強線稿，保留單視圖與輸出的原始線寬。
+  const smallLines = new WeakMap();
+  function overview(tpl) {
+    if (smallLines.has(tpl)) return smallLines.get(tpl);
+    const c = document.createElement('canvas');
+    c.width = Math.round(tpl.W / 2); c.height = Math.round(tpl.H / 2);
+    const ctx = c.getContext('2d');
+    for (const [x, y] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]) ctx.drawImage(tpl.line, x, y, c.width, c.height);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#505970'; ctx.fillRect(0, 0, c.width, c.height);
+    const small = { ...tpl, line: c, lineUrl: c.toDataURL() };
+    smallLines.set(tpl, small);
+    return small;
+  }
   function renderGrid() {
     const ghost = settings().ghost;
     for (const cell of grid.querySelectorAll('.fl-cell')) {
       const v = cell.dataset.view;
-      cell.querySelector('.bg').innerHTML = backgroundSvg(tpls[v], { ...bgOpt(v), points: false, names: false }, 'fl-pat-' + v);
+      const options = bgOpt(v);
+      const bg = cell.querySelector('.bg'), signature = JSON.stringify(options);
+      if (bg.dataset.options !== signature) {
+        bg.innerHTML = backgroundSvg(overview(tpls[v]), { ...options, points: false, names: false }, 'fl-pat-' + v);
+        bg.dataset.options = signature;
+      }
       cell.querySelector('.below').innerHTML = belowIn(v).map(s => shapeSvg(s, { ghost })).join('');
       cell.querySelector('.sh').innerHTML = inView(v).map(s => shapeSvg(s)).join('');
       const n = inView(v).length;
@@ -692,7 +719,10 @@ export function createFlat(app) {
   }
   const familyOf = s => (s ? { line: 'line', curve: 'line', poly: 'line', angle: 'line', free: 'free', dot: 'dot', region: 'shape', ellipse: 'shape', text: 'text', icon: 'icon' }[s.type] : FAMILY[tool] || null);
   function syncTools() {
-    document.querySelectorAll('#fl-tools [data-ftool]').forEach(b => b.classList.toggle('on', b.dataset.ftool === tool));
+    document.querySelectorAll('#fl-tools [data-ftool]').forEach(b => {
+      b.classList.toggle('on', b.dataset.ftool === tool);
+      b.setAttribute('aria-pressed', String(b.dataset.ftool === tool));
+    });
     svg.dataset.tool = tool;
     // 選項列：照工具換
     const box = $('#fl-variants');
@@ -841,7 +871,7 @@ export function createFlat(app) {
     selId = null; commit(); app.changed();
   }
   // 分區樣板：照頭模的點位畫出分線（和 3D 同一套），投影到這個視圖（只留看得到的段）
-  function addTemplate(key, everyView) {
+  function addTemplate(key, everyView, color) {
     const sc = head.scalp, lms = head.landmarks;
     let specs;
     try { specs = TPL.templateLines(sc, lms, key, null); } catch (e) { toast(TPL.TEMPLATE_LABELS[key] + '畫不出來：' + e.message); return; }
@@ -855,7 +885,7 @@ export function createFlat(app) {
     let n = 0;
     for (const v of views) for (const d of dense3) for (const run of tpls[v].runs(d)) {
       const pts = S.simplify(run, 0.25); if (pts.length < 2 || S.pathLength(pts) < 4) continue;
-      shapes.push(S.newShape({ type: pts.length === 2 ? 'line' : 'poly', view: v, pts, style: { color: styles.line.color, width: styles.line.width, dash: styles.line.dash } })); n++;
+      shapes.push(S.newShape({ type: pts.length === 2 ? 'line' : 'poly', view: v, pts, style: { color: color || styles.line.color, width: styles.line.width, dash: styles.line.dash } })); n++;
     }
     if (!n) { history.pop(); toast('這個視圖看不到' + TPL.TEMPLATE_LABELS[key]); return; }
     commit(); app.changed(); toast(TPL.TEMPLATE_LABELS[key] + '畫好了（' + n + ' 條；要調整用「選取」）', 2600);
@@ -1021,7 +1051,7 @@ export function createFlat(app) {
       ctx.save();
       ctx.beginPath(); ctx.rect(c.x, c.y, c.w, c.h); ctx.clip();
       ctx.setTransform(c.k * (opt.scale || 1), 0, 0, c.k * (opt.scale || 1), (c.x - b.x * c.k) * (opt.scale || 1), (c.y - b.y * c.k) * (opt.scale || 1));
-      drawView(ctx, tpls[v], shapesFor(v), { ...bgOpt(v), points: false, names: false }, { progress, back: backs[v] ? backs[v].img : null });
+      drawView(ctx, opt.thumbnail ? overview(tpls[v]) : tpls[v], shapesFor(v), { ...bgOpt(v), points: false, names: false }, { progress, back: backs[v] ? backs[v].img : null });
       ctx.restore();
       if (views.length > 1 && opt.labels !== false) { ctx.save(); ctx.fillStyle = '#7A8089'; ctx.font = `600 ${Math.round(c.w * 0.045)}px system-ui, sans-serif`; ctx.fillText(viewById(v).label, c.x + c.w * 0.04, c.y + c.w * 0.07); ctx.restore(); }
     }
@@ -1173,8 +1203,8 @@ export function createFlat(app) {
   async function thumbnail() {
     if (!drawing || !tpls) return null;
     const list = allUpTo(drawing.steps.length - 1);
-    const c = document.createElement('canvas'); c.width = 240; c.height = 200;
-    drawLayout(c.getContext('2d'), 240, 200, VIEW_IDS, v => list.filter(s => s.view === v), null, { bg: '#fff', pad: 4, labels: false });
+    const c = document.createElement('canvas'); c.width = 480; c.height = 400;
+    drawLayout(c.getContext('2d'), c.width, c.height, VIEW_IDS, v => list.filter(s => s.view === v), null, { bg: '#fff', pad: 4, labels: false, thumbnail: true });
     return canvasBlob(c, 'image/jpeg', 0.82);
   }
 
@@ -1335,18 +1365,20 @@ export function createFlat(app) {
   $('#fl-back-input').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return; closePops();
     try {
-      const old = (drawing.backs || {})[view];
+      const target = drawing, targetView = view;
       const id = await media.addImage(f, 2000);
-      drawing.backs = { ...(drawing.backs || {}), [view]: id };
-      if (old && !app.lib().drawings.some(d => Object.values(d.backs || {}).includes(old))) media.del(old).catch(() => {});
-      app.saved(); await loadBacks(); renderAll(); toast('「' + viewById(view).label + '」換成自己的底圖');
+      if (target !== drawing) { await media.del(id); toast('頭圖已切換，請重新選取底圖'); return; }
+      const old = drawing.backs?.[targetView];
+      drawing.backs = { ...drawing.backs, [targetView]: id };
+      if (app.saved() && old && !app.lib().drawings.some(d => L.mediaIds(d).includes(old))) media.del(old).catch(() => {});
+      await loadBacks(); renderAll(); toast('「' + viewById(targetView).label + '」換成自己的底圖');
     } catch (err) { toast('底圖讀不進來：' + err.message); }
   });
   $('#fl-back-clear').addEventListener('click', () => {
     closePops(); const id = (drawing.backs || {})[view]; if (!id) return;
     delete drawing.backs[view]; if (!Object.keys(drawing.backs).length) delete drawing.backs;
-    if (!app.lib().drawings.some(d => Object.values(d.backs || {}).includes(id))) media.del(id).catch(() => {});
-    app.saved(); loadBacks().then(renderAll); toast('換回頭模的線稿');
+    if (app.saved() && !app.lib().drawings.some(d => L.mediaIds(d).includes(id))) media.del(id).catch(() => {});
+    loadBacks().then(renderAll); toast('換回頭模的線稿');
   });
   // 預覽
   $('#fl-play').addEventListener('click', () => { if (play && play.playing) stopPlay(); else if (play && play.frame < play.tl.frames) { play.playing = true; const t0 = performance.now(), f0 = play.frame; const tick = now => { if (!play || !play.playing) return; play.frame = f0 + (now - t0) / (1000 / AN.FPS); if (play.frame >= play.tl.frames) { play.frame = play.tl.frames; play.playing = false; } drawFrame(); syncPlayer(); if (play.playing) play.raf = requestAnimationFrame(tick); }; play.raf = requestAnimationFrame(tick); syncPlayer(); } else playStep(play ? play.scope : 'step'); });

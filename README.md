@@ -8,7 +8,7 @@
 **線上版：<https://headmap.pages.dev/>**
 
 <p align="center">
-  <img src="docs/images/3d.jpg" width="260" alt="3D：在頭模上畫分區、填色與髮片">
+  <img src="docs/images/3d.jpg" width="260" alt="3D 頭模上的四區分線與結構線">
   &nbsp;&nbsp;
   <img src="docs/images/2d.jpg" width="260" alt="2D：五個視圖的總覽">
 </p>
@@ -39,6 +39,10 @@
 
 ## 操作
 
+在「我的頭圖」直接建立 3D 頭模或 2D 五視圖。想從分區開始，先在範本區切換 3D 或 2D，再點四區分線、U 型分區、瀏海三角或耳到耳分線。每次都會建立一張可以繼續修改的新圖。
+
+電腦按 `/` 就能搜尋頭圖名稱、步驟和筆記。用空格分開幾個關鍵字，會列出同時符合的頭圖。在搜尋欄按 Esc 可清除篩選。刪除資料夾會保留裡面的頭圖。
+
 | 動作 | 手機、平板 | 電腦 |
 |---|---|---|
 | 畫 | 3D：在頭髮外輪廓裡面單指拖或點；2D：單指 | 滑鼠左鍵 |
@@ -60,6 +64,8 @@ node server.mjs
 ```
 
 打開 <http://127.0.0.1:8080/>。
+
+本機伺服器支援文字壓縮和快取重新驗證。公開網站由各靜態主機負責壓縮與快取。
 
 | 指令 | 用途 |
 |---|---|
@@ -85,13 +91,16 @@ node server.mjs
 
 ## 瀏覽器
 
-要支援 import map 與 WebGL 2：Chrome／Edge 89 以上、Safari 16.4 以上、Firefox 108 以上。
+請使用支援 import map 的新版瀏覽器。進入編輯器時才載入繪圖程式和頭模。3D 繪圖需要 WebGL 2。即使裝置無法啟動 WebGL，仍可在圖庫搜尋和匯出備份。
 
 ## 檔案
 
 ```
 index.html、style.css     頁面與樣式
-src/app.js                畫面、3D 工具、手勢、首頁
+src/studio.js             圖庫首頁、分區範本、搜尋與資料夾
+src/session.js            本機儲存、變更檢查、備份與提示
+src/app.js                編輯器、預覽、3D 工具與手勢
+src/parameters.js         髮片與分線的共用參數
 src/doc.js                3D 一筆圖的資料格式
 src/library.js            頭圖庫（頭圖、步驟、資料夾、回收桶、匯出匯入）
 src/heads.js              頭模清單
@@ -108,6 +117,7 @@ src/head-style.js         頭模的材質與燈光
 src/flat/                 2D 五視圖：views（視圖與投影）、shapes（筆的格式與幾何）、template（從頭模畫線稿）、
                           render（SVG 與 canvas 畫法）、snap（吸附、完善線條、填滿）、anim（動畫）、media（照片、PDF、ZIP）、
                           outline（外框導引）、editor（編輯器）
+assets/studio/            首頁與分區範本的 WebP 預覽圖
 assets/heads/             四顆頭模、點位資料、換頭模的對照點、授權全文
 vendor/                   three.js、three-mesh-bvh（原樣放進來，不用安裝）
 server.mjs                本機預覽用的靜態伺服器
@@ -121,7 +131,9 @@ _headers、.nojekyll        給 Cloudflare Pages／Netlify 與 GitHub Pages 的�
 
 頭圖存在瀏覽器的 localStorage，照片、自己的底圖與縮圖存在瀏覽器的 IndexedDB，不會傳到任何伺服器。清除瀏覽器的網站資料會一起清掉，重要的圖請先匯出。
 
-資料跟著網址走：同一份程式放在不同的網址（網域），各自是一份獨立的頭圖庫。要換網址，請先在舊網址的首頁選單「匯出全部頭圖」，再到新網址「匯入 JSON」。
+協定、網域或連接埠不同，頭圖庫就會分開。要換網址，請先在原本的圖庫匯出備份，再到新網址按「匯入」選取 JSON。
+
+看到儲存失敗或另一個分頁已更新的提示時，請先匯出目前的變更，確認備份檔已下載，再檢查儲存空間或重新整理。若圖庫無法讀取，請另行下載原始檔並保留。
 
 iPhone、iPad 的 Safari：沒有「加入主畫面」的網站，連續 7 天的使用中沒有打開過，localStorage 與 IndexedDB 會被清掉（[WebKit 的說明](https://webkit.org/tracking-prevention/)）；加入主畫面的不受影響。網頁的「關於」與首頁選單也有提醒。
 

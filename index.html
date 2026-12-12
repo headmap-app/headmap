@@ -2,8 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>頭圖 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Headmap｜3D 頭模與 2D 剪髮圖解</title>
 <meta name="description" content="畫剪髮圖解的網頁：在 3D 頭模上畫，或畫五個視圖的平面圖。不用安裝、不用帳號，手機電腦都能用。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="頭圖 3D">
@@ -14,8 +14,8 @@
 <meta property="og:image:height" content="512">
 <meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#B5C4CA" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#2A3338" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7F8FC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171822" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -33,6 +33,20 @@
 <body data-mode="home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <symbol id="i-logo" viewBox="0 0 40 40">
+      <path fill="currentColor" d="M1 20a19 19 0 1 1 38 0 19 19 0 1 1-38 0"/>
+      <g stroke="#fff" stroke-width="2.3" fill="none" stroke-linecap="round">
+        <path d="M7 21c1-12 16-18 24-8M8 27c2-9 6-14 13-14s11 5 12 10M12 31c1-5 4-13 9-13s7 6 10 10M17 33l3-8c1-3 2-3 3 0l4 6"/>
+      </g>
+    </symbol>
+    <symbol id="i-library" viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="6" height="6" rx="1.5"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.5"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.5"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 20 20"><path d="M7 4h10M7 10h10M7 16h10M3 4h.1M3 10h.1M3 16h.1"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 20 20"><path d="M2 6q0-2 2-2h4l2 2h6q2 0 2 2v6q0 2-2 2H4q-2 0-2-2Z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 20 20"><path d="M10 2l2.5 5.1 5.7.8-4.1 4 .9 5.6-5-2.7-5 2.7.9-5.6-4.1-4 5.7-.8Z"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 20 20"><path d="M10 13V2.5M6 6.5l4-4 4 4M3 12v3q0 2 2 2h10q2 0 2-2v-3"/></symbol>
+    <symbol id="i-help" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="M7.6 7.4a2.5 2.5 0 1 1 4 2c-1.2.9-1.6 1-1.6 2.1M10 14.2v.1"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 20 20"><path d="M4 16 16 4M5 4h11v11"/></symbol>
+    <symbol id="i-device" viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="11" rx="2"/><path d="M10 14v3m-4 0h8M7 8.5l2 2 4-4"/></symbol>
     <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 5.5L3.5 9 7 12.5"/><path d="M3.5 9h8a4.5 4.5 0 0 1 0 9H9"/></symbol>
     <symbol id="i-redo" viewBox="0 0 20 20"><path d="M13 5.5L16.5 9 13 12.5"/><path d="M16.5 9h-8a4.5 4.5 0 0 0 0 9H11"/></symbol>
     <symbol id="i-more" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor" stroke="none"/></symbol>
@@ -106,27 +120,69 @@
   </defs>
 </svg>
 
-<!-- 首頁：我的頭圖（一張一格）。上面一排：全部、收藏、資料夾、＋資料夾、回收桶；再來是搜尋與排序 -->
+<aside id="save-warning" role="alert" hidden><span></span><button id="save-original" hidden>下載原檔</button><button id="save-backup">匯出備份</button></aside>
 <section id="home" hidden>
-  <header class="bar top home-top">
-    <h1>我的頭圖</h1>
-    <div class="grow"></div>
-    <button type="button" class="ic" id="home-new" aria-label="新增一張頭圖"><svg><use href="#i-plus"/></svg></button>
-    <button type="button" class="ic" id="home-more" aria-label="更多：匯入、匯出、說明、關於"><svg><use href="#i-more"/></svg></button>
-  </header>
-  <div class="home-tools">
-    <div class="home-boxes" id="home-boxes" role="group" aria-label="分類"></div>
-    <div class="home-find">
-      <label class="home-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="home-search" type="search" placeholder="搜尋圖名或筆記" aria-label="搜尋" autocomplete="off"></label>
-      <div class="seg" id="home-sort" role="group" aria-label="排序"><button type="button" data-sort="updated">最近</button><button type="button" data-sort="created">建立</button><button type="button" data-sort="title">名稱</button></div>
+  <aside class="sidebar">
+    <div class="brand"><svg aria-hidden="true"><use href="#i-logo"/></svg>Headmap</div>
+    <button type="button" id="home-new" aria-label="新增一張頭圖"><svg><use href="#i-plus"/></svg>新增頭圖</button>
+    <nav id="home-boxes" aria-label="頭圖分類"></nav>
+    <div class="side-actions">
+      <button id="quick-help" aria-label="使用說明"><svg><use href="#i-help"/></svg><span>使用說明</span></button>
+      <button id="home-more" aria-label="更多選項"><svg><use href="#i-more"/></svg><span>更多選項</span></button>
+    </div>
+  </aside>
+  <div id="studio">
+    <div class="content">
+      <header class="studio-head">
+        <h1 id="studio-title">我的頭圖</h1>
+        <button id="edit-folder" aria-label="編輯資料夾" hidden><svg><use href="#i-pen"/></svg></button>
+        <label class="search-field"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="home-search" type="search" placeholder="搜尋頭圖、步驟或筆記" aria-label="搜尋頭圖、步驟或筆記" autocomplete="off"><kbd>/</kbd></label>
+        <button id="quick-import"><svg><use href="#i-upload"/></svg>匯入</button>
+      </header>
+      <section id="create-options" aria-label="建立空白頭圖">
+        <button type="button" data-create="3d">
+          <span class="create-copy"><strong>3D 立體頭模</strong><span>旋轉頭模，畫出分線與髮片</span><span class="create-action"><svg><use href="#i-plus"/></svg>建立 3D 頭圖</span></span>
+          <span class="art" aria-hidden="true"><i></i><img alt="" width="768" height="768" src="assets/studio/cover.webp"><i></i></span>
+        </button>
+        <button type="button" data-create="2d">
+          <span class="create-copy"><strong>2D 五視圖</strong><span>對照正面、背面、兩側與頭頂</span><span class="create-action"><svg><use href="#i-plus"/></svg>建立 2D 頭圖</span></span>
+          <span class="art" aria-hidden="true"><i></i><img alt="" width="650" height="700" src="assets/studio/left.webp"></span>
+        </button>
+      </section>
+      <section id="collection" hidden>
+        <div class="section-head">
+          <h2 id="collection-title">頭圖作品</h2><span id="result-count" role="status"></span>
+          <div class="collection-tools">
+            <select id="home-filter" aria-label="篩選頭圖類型"><option value="all">全部類型</option><option value="3d">3D 頭模</option><option value="2d">2D 五視圖</option></select>
+            <select id="home-sort" aria-label="排序"><option value="updated">最近更新</option><option value="created">建立時間</option><option value="title">頭圖名稱</option></select>
+            <div class="switcher" role="group" aria-label="排列方式">
+              <button data-layout-choice="grid" aria-label="格狀" aria-pressed="true"><svg><use href="#i-library"/></svg></button>
+              <button data-layout-choice="list" aria-label="清單" aria-pressed="false"><svg><use href="#i-list"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div id="home-list" data-layout="grid"></div>
+        <div id="empty" hidden><p id="empty-text"></p><button id="clear-filters">清除篩選</button><button id="empty-create">在這裡新增頭圖</button></div>
+      </section>
+      <section id="template-section" aria-labelledby="preset-title">
+        <div class="section-head">
+          <h2 id="preset-title">從分區範本開始</h2>
+          <div class="switcher" role="group" aria-label="範本格式" id="template-kind">
+            <button data-format="3d" aria-pressed="true"><svg><use href="#i-cube"/></svg>3D</button>
+            <button data-format="2d" aria-pressed="false"><svg><use href="#i-grid4"/></svg>2D</button>
+          </div>
+        </div>
+        <div id="templates"></div>
+      </section>
+      <div class="local-note"><svg aria-hidden="true"><use href="#i-device"/></svg><span>頭圖只儲存在這個瀏覽器</span><button id="quick-backup"><svg><use href="#i-save"/></svg>匯出備份</button></div>
     </div>
   </div>
-  <div id="home-list" class="home-list"></div>
 </section>
 
 <!-- 畫圖的頂欄：返回、標題鈕（這一步的編號與名字、圖名；點了開「這一步」）、復原、重做、眼睛、預覽 -->
 <header class="bar top" id="topbar" hidden>
   <button type="button" class="ic" id="go-home" aria-label="回我的頭圖"><svg><use href="#i-back"/></svg></button>
+  <span class="editor-brand"><svg aria-hidden="true"><use href="#i-logo"/></svg>Headmap</span>
   <button type="button" class="title-btn" id="step-title" aria-label="這一步的名字、動作與全部步驟"><span class="t1" id="step-title-text"></span><span class="t2" id="drawing-title-text"></span></button>
   <button type="button" class="ic" id="undo" aria-label="復原" disabled><svg><use href="#i-undo"/></svg></button>
   <button type="button" class="ic" id="redo" aria-label="重做" disabled><svg><use href="#i-redo"/></svg></button>
@@ -284,7 +340,8 @@
     <div class="grow"></div>
     <button type="button" class="chip more" id="style-more" aria-label="粗細、箭頭與顏色" aria-expanded="false"><svg><use href="#i-more"/></svg></button>
   </div>
-  <div class="row tools" id="tools">
+  <p class="row tip" id="tool-hint" hidden></p>
+  <div class="row tools" id="tools" role="group" aria-label="3D 繪圖工具">
     <button type="button" data-tool="select"><svg><use href="#i-select"/></svg><span>選取</span></button>
     <button type="button" data-tool="point"><svg><use href="#i-point"/></svg><span>點</span></button>
     <button type="button" data-tool="line"><svg><use href="#i-line"/></svg><span>線</span></button>
@@ -292,6 +349,11 @@
     <button type="button" data-tool="panel"><svg><use href="#i-panel"/></svg><span>髮片</span></button>
   </div>
   <!-- 2D 頭圖的底欄：選取列、工具的選項、樣式、工具 -->
+  <div id="camera-options">
+    <h3>切換視角</h3>
+    <div id="quick-views" role="group" aria-label="快速切換視角"></div>
+    <p>在頭模外拖曳可自由旋轉。用滾輪或雙指縮放。</p>
+  </div>
   <div id="tools2d">
     <div class="row fl-selbar" id="fl-selbar" hidden>
       <span class="sel-label" id="fl-sel-label"></span>
@@ -317,7 +379,7 @@
       <div class="seg mini" id="fl-width" role="group" aria-label="粗細"><button type="button" data-w="0.5" aria-label="最細"><i class="wb" style="--w:1px"></i></button><button type="button" data-w="0.9" aria-label="細"><i class="wb" style="--w:2px"></i></button><button type="button" data-w="1.4" aria-label="中"><i class="wb" style="--w:3px"></i></button><button type="button" data-w="2.2" aria-label="粗"><i class="wb" style="--w:4.5px"></i></button><button type="button" data-w="3.2" aria-label="最粗"><i class="wb" style="--w:6px"></i></button></div>
       <div class="stepper mini" id="fl-size" hidden><button type="button" id="fl-size-dec" aria-label="小一點">−</button><span class="lv" id="fl-size-v"></span><button type="button" id="fl-size-inc" aria-label="大一點">＋</button></div>
     </div>
-    <div class="row tools fl-tools" id="fl-tools">
+    <div class="row tools fl-tools" id="fl-tools" role="group" aria-label="2D 繪圖工具">
       <button type="button" data-ftool="select"><svg><use href="#i-select"/></svg><span>選取</span></button>
       <button type="button" data-ftool="line"><svg><use href="#i-line"/></svg><span>線</span></button>
       <button type="button" data-ftool="free"><svg><use href="#i-free"/></svg><span>手畫</span></button>
@@ -493,10 +555,19 @@
 </dialog>
 
 <!-- 新增一張頭圖：名字（可以不填），按 3D 或 2D 就直接開始畫。頭模都用預設那顆（頭模 4）；3D 進去後可以在眼睛選單換 -->
-<dialog id="newsheet">
+<dialog id="name-sheet" aria-labelledby="name-title">
+  <form class="sheet" id="name-form">
+    <div class="sheet-head"><h2 id="name-title"></h2><button type="button" id="name-close" class="ic" aria-label="關閉"><svg><use href="#i-close"/></svg></button></div>
+    <label class="fld"><span>名稱</span><input id="name-input" required autofocus autocomplete="off" aria-describedby="name-error"></label>
+    <p id="name-error" class="danger" role="alert" hidden></p>
+    <button type="submit" class="primary-btn" id="name-submit">儲存</button>
+    <button type="button" class="danger ghost" id="folder-remove" hidden>刪除資料夾</button>
+  </form>
+</dialog>
+<dialog id="newsheet" aria-labelledby="new-heading">
   <div class="sheet">
-    <div class="sheet-head"><h2>新增頭圖</h2><button type="button" class="ic" id="ns-close" aria-label="關閉"><svg><use href="#i-close"/></svg></button></div>
-    <label class="fld"><span>圖名</span><input id="ns-title" maxlength="40" placeholder="未命名頭圖" autocomplete="off"></label>
+    <div class="sheet-head"><h2 id="new-heading">新增頭圖</h2><button type="button" class="ic" id="ns-close" aria-label="關閉"><svg><use href="#i-close"/></svg></button></div>
+    <label class="fld"><span>圖名</span><input id="ns-title" maxlength="40" placeholder="留空自動命名" autocomplete="off"></label>
     <div class="kind-pick" id="ns-kind" role="group" aria-label="開始畫">
       <button type="button" data-kind="3d"><svg><use href="#i-cube"/></svg><b>3D 頭模</b><span>畫在頭上，可以轉到任何角度。右上角的眼睛可以換頭模。</span></button>
       <button type="button" data-kind="2d"><svg><use href="#i-grid4"/></svg><b>2D 五視圖</b><span>左、右、頂、正、背五張平面圖。</span></button>
@@ -516,7 +587,7 @@
   </div>
 </dialog>
 <!-- 一張頭圖的動作（首頁的 ⋯） -->
-<dialog id="itemsheet">
+<dialog id="itemsheet" aria-labelledby="is-title">
   <div class="sheet">
     <div class="sheet-head"><h2 id="is-title"></h2><button type="button" class="ic" id="is-close" aria-label="關閉"><svg><use href="#i-close"/></svg></button></div>
     <p class="muted" id="is-sub"></p>
@@ -548,6 +619,9 @@
 <dialog id="helpsheet">
   <div class="sheet help">
     <div class="sheet-head"><h2>說明</h2><button type="button" class="ic" id="help-close" aria-label="關閉"><svg><use href="#i-close"/></svg></button></div>
+    <h3>開始畫圖</h3>
+    <p>在首頁選「3D 立體頭模」或「2D 五視圖」直接開始。要先命名，按「新增頭圖」。也可以先選範本格式，再點一張分區範本，從已畫好的分線開始改。</p>
+    <p>在圖庫按 / 搜尋圖名、步驟和筆記。多個詞用空格隔開。按星號加入收藏，從「更多選項」匯出備份。</p>
     <h3>兩種頭圖</h3>
     <p><b>3D 頭模</b>：直接畫在頭上，可以轉到任何角度。<b>2D 五視圖</b>：左側、右側、頂視、正面、背面五張平面圖，底圖固定用頭模 2 畫出來。兩種都可以有好幾個步驟。3D 新增時用頭模 4，要換頭模，按右上角的眼睛選（已經畫的圖會跟著搬過去）。</p>
     <h3>2D 怎麼畫</h3>
@@ -617,7 +691,7 @@
 <input type="file" id="photo-input" accept="image/*" multiple hidden>
 <input type="file" id="fl-back-input" accept="image/*" hidden>
 <div id="toast" role="status"></div>
-<div id="loading"><div class="spin"></div><span>載入頭模…</span></div>
-<script type="module" src="src/app.js"></script>
+<div id="loading" role="status"><div class="spin"></div><span>開啟頭圖庫…</span><button id="retry">重新載入</button></div>
+<script type="module" src="src/studio.js"></script>
 </body>
 </html>

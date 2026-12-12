@@ -1,6 +1,18 @@
 /LICENSE
   Content-Type: text/plain; charset=utf-8
 
+/src/*
+  Cache-Control: no-cache
+
+/style.css
+  Cache-Control: no-cache
+
+/vendor/*
+  Cache-Control: public, max-age=3600
+
+/assets/*
+  Cache-Control: public, max-age=3600
+
 /*
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff

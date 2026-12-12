@@ -8,7 +8,7 @@ Build a diagram step by step, then preview it as an animation and save it as ima
 **Live site: <https://headmap.pages.dev/>**
 
 <p align="center">
-  <img src="docs/images/3d.jpg" width="260" alt="3D: sections, a filled area and a hair panel drawn on the head model">
+  <img src="docs/images/3d.jpg" width="260" alt="Four sections and reference lines on the 3D head model">
   &nbsp;&nbsp;
   <img src="docs/images/2d.jpg" width="260" alt="2D: overview of the five views">
 </p>
@@ -41,6 +41,10 @@ Build a diagram step by step, then preview it as an animation and save it as ima
 
 ## Controls
 
+Start with a blank 3D head or a 2D five-view sheet. For a head start, select 3D or 2D in the template gallery and choose four sections, a U-shaped section, a triangular fringe or an ear-to-ear parting. Each template opens a new editable drawing.
+
+Press `/` to search drawing titles, step titles and notes. Separate keywords with spaces to match all of them. Press Escape in the search field to clear filters. Removing a folder keeps its drawings in the library.
+
 | Action | Phone, tablet | Computer |
 |---|---|---|
 | Draw | 3D: drag or tap with one finger inside the hairline outline; 2D: one finger | Left mouse button |
@@ -62,6 +66,8 @@ node server.mjs
 ```
 
 Open <http://127.0.0.1:8080/>.
+
+The local server supports text compression and cache revalidation. On a public site the static host handles compression and caching.
 
 | Command | Purpose |
 |---|---|
@@ -87,13 +93,16 @@ Step-by-step instructions, what to change after going live and the licence oblig
 
 ## Browser support
 
-Import maps and WebGL 2 are required: Chrome / Edge 89+, Safari 16.4+, Firefox 108+.
+Use a modern browser with import map support. The drawing tools and models load when you enter the editor. 3D drawing requires WebGL 2. You can still search the library and export backups if WebGL is unavailable.
 
 ## Project layout
 
 ```
 index.html, style.css     Page and styles
-src/app.js                Screens, 3D tools, gestures, home screen
+src/studio.js             Library, templates, search and folders
+src/session.js            Local storage, change detection, backups and notices
+src/app.js                Editor, preview, 3D tools and gestures
+src/parameters.js         Shared hair panel and parting parameters
 src/doc.js                Data format of a 3D stroke
 src/library.js            Drawing library (drawings, steps, folders, trash, export/import)
 src/heads.js              Head model list
@@ -110,6 +119,7 @@ src/head-style.js         Head model material and lighting
 src/flat/                 2D five views: views (views and projection), shapes (stroke format and geometry),
                           template (line art from the head model), render (SVG and canvas), snap (snapping,
                           tidy lines, fill), anim (animation), media (photos, PDF, ZIP), outline (outline guide), editor
+assets/studio/            WebP previews for the library and templates
 assets/heads/             Four head models, landmark data, head-switch reference points, licence texts
 vendor/                   three.js, three-mesh-bvh (vendored; nothing to install)
 server.mjs                Static server for local preview
@@ -125,7 +135,9 @@ Code comments are written in Traditional Chinese.
 
 Drawings are kept in the browser's localStorage; photos, custom backgrounds and thumbnails are kept in the browser's IndexedDB. Nothing is sent to a server. Clearing the site data in the browser removes them, so export important drawings first.
 
-Data is tied to the address: the same code served from a different address (origin) has its own separate library. To move to another address, export all drawings from the home menu at the old address and import the JSON at the new one.
+Changing the protocol, hostname or port opens a separate library. Export a backup at the old address, then import the JSON file at the new one.
+
+If saving fails or another tab has changed the library, export your current changes and check the download before freeing space or reloading. If the library cannot be read, download and keep the original file as well.
 
 Safari on iPhone and iPad: for sites that were not added to the Home Screen, localStorage and IndexedDB are deleted after seven days of browser use without a visit ([WebKit's explanation](https://webkit.org/tracking-prevention/)). Sites added to the Home Screen are not affected. The app shows this reminder in its About sheet and home menu.
 
